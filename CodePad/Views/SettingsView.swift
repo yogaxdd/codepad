@@ -62,7 +62,7 @@ struct SettingsView: View {
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
                 Section(header: Text("Tentang")) {
-                    Text("CodePad v0.3.2 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v0.3.2: jawaban AI dirender sebagai Markdown (**tebal**, `kode`, blok ```, list) — bukan lagi teks mentah. Bukan port literal codebase VS Code: extension host, debug, dan LSP penuh belum ada.")
+                    Text("CodePad v0.4.0 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v0.4.0: AI Diff View — perubahan AI tampil sebagai diff merah (lama) / hijau (baru), bisa Accept atau Revert. Bukan port literal codebase VS Code: extension host, debug, dan LSP penuh belum ada.")
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
             }

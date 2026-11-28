@@ -333,6 +333,19 @@ final class FileStore: ObservableObject {
     /// Cmd+S handler — called from ContentView keyboard shortcut.
     func saveActiveTabCommand() { saveActiveTab() }
 
+    /// AI Diff (v0.4): terapkan hasil AI ke tab aktif — ganti SELURUH isi
+    /// tab dengan konten baru, tandai dirty, picu auto-save (kalau ON).
+    /// Tab gambar ditolak (tidak punya konten teks). Revert dilakukan
+    /// dengan TIDAK memanggil ini — tutup DiffView tanpa Accept.
+    func applyDiffResult(newContent: String) {
+        guard var tab = activeTab, !tab.isImage else { return }
+        guard tab.content != newContent else { return }
+        tab.content = newContent
+        tab.isDirty = true
+        activeTab = tab
+        scheduleAutoSave(for: tab.id)
+    }
+
     /// Auto-save (v0.3): jadwalkan save 1 detik setelah ketikan terakhir.
     /// Ketikan baru membatalkan jadwal lama — file hanya tersimpan saat
     /// pengguna berhenti mengetik. Tidak jalan kalau auto-save dimatikan.

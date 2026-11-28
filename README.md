@@ -1,4 +1,4 @@
-# CodePad v0.3.1 — Clone Tampilan VS Code untuk iPad
+# CodePad v0.4.0 — Clone Tampilan VS Code untuk iPad
 
 **CodePad** adalah clone tampilan VS Code untuk iPad, ditulis dari nol di **SwiftUI + Monaco Editor**.
 Bukan port literal codebase VS Code — baca bagian "Jujur: apa yang di-port" di bawah sebelum berharap lebih.
@@ -23,6 +23,7 @@ Bukan port literal codebase VS Code — baca bagian "Jujur: apa yang di-port" di
 | Command Palette | ✅ **Cmd+P** — cari file + perintah (Save, Settings, Toggle Terminal) |
 | Status Bar | ✅ branch `main`, Ln/Col dari cursor Monaco, bahasa file aktif, UTF-8 |
 | AI Agent panel (kanan, ikon sparkles) | ✅ chat ke **9router** via OpenAI-compatible `POST /v1/chat/completions` (non-streaming), toggle sertakan file aktif, **Apply ke editor** + Copy. **v0.3: layout ala Antigravity** — empty state sapaan, input bar di bawah, model picker nama ramah |
+| **AI Diff View (v0.4)** | ✅ Perubahan AI tampil sebagai **diff merah/hijau** (merah = baris lama yang dihapus, hijau = baris baru dari AI) di sheet **DiffView**, dengan tombol **Accept** (terapkan ke file aktif) dan **Revert** (buang perubahan, file lama tetap utuh) + Copy hasil baru. Diff dihitung dengan LCS baris-per-baris (`DiffService`, tanpa library luar). Tombol **Lihat Diff** muncul di bawah jawaban AI kalau jawaban mengandung blok kode ```; blok yang dipakai adalah **blok kode terbesar** di jawaban (kemungkinan besar file lengkap) |
 | **Model GPT saja (v0.3)** | ✅ picker hanya 6 model: GPT 5.6 Sol, GPT 6 Sol, GPT 6 Astra, GPT 6.1 Sol, GPT 6.2 Astra, GPT 6.2 Sol (`cx/gpt-*.` dikirim sebagai ID ke API). `GET /v1/models` di Settings hanya untuk verifikasi koneksi, picker tidak mengikuti hasilnya |
 | Settings 9router | ✅ **Cmd+,** — Base URL, API Key, Model (picker GPT), tes koneksi, toggle Auto-save |
 | GitHub Actions build unsigned `.ipa` | ✅ `macos-15`, Xcode 16, `CODE_SIGNING_ALLOWED=NO`, artifact `CodePad-unsigned-ipa` |
@@ -58,6 +59,9 @@ iPad (CodePad.app, SwiftUI)
 │     dari Files app, formSheet (aman di iPad, tanpa popover anchor)
 ├── SearchService (v0.3) — search/replace lintas file, NSRegularExpression
 │     (Aa / whole word / regex), skip .git & node_modules, maks 200 match
+├── DiffService (v0.4) — diff LCS baris-per-baris old vs new (merah/hijau),
+│     + ambil blok kode ``` terbesar dari jawaban AI; DiffView (v0.4) —
+│     sheet diff dengan Accept / Revert / Copy hasil baru
 ├── AIAgentPanel ──► NineRouterService ──► 9router di laptop
 │     POST {baseURL}/chat/completions  (OpenAI-compatible, non-streaming)
 │     GET  {baseURL}/models (hanya verifikasi koneksi di v0.3)
@@ -68,9 +72,11 @@ iPad (CodePad.app, SwiftUI)
 File Swift: `CodePad/App/CodePadApp.swift` (entry + Cmd+S / Cmd+P / Cmd+,),
 `CodePad/ContentView.swift` (layout), `CodePad/Models/` (`FileItem`, `EditorTab`, `AISettings`
 — v0.3: `GPTModel` + daftar 6 model GPT), `CodePad/Services/` (`FileStore` — v0.3: auto-save
-+ jump line, `NineRouterService`, `SearchService` — v0.3), `CodePad/Views/` (ActivityBar,
++ jump line, v0.4: `applyDiffResult()`, `NineRouterService`, `SearchService` — v0.3,
+`DiffService` — v0.4: LCS + blok kode terbesar), `CodePad/Views/` (ActivityBar,
 SidebarView — v0.3: panel Code Search, EditorView — v0.3.1: preview gambar + .id(tab.id), MonacoWebView
-— v0.3: `revealLine`, StatusBar, AIAgentPanel — v0.3: layout Antigravity, CommandPalette,
+— v0.3: `revealLine`, StatusBar, AIAgentPanel — v0.3: layout Antigravity, v0.4: tombol Lihat Diff,
+`DiffView` — v0.4: sheet diff merah/hijau, CommandPalette,
 SettingsView — v0.3: toggle Auto-save + picker GPT, TerminalPanel, `DocumentPicker` — Open Folder v0.2).
 
 ## Cara build & sideload
@@ -156,6 +162,22 @@ Di halaman run Actions yang sukses → **Artifacts → CodePad-unsigned-ipa** �
 
 Batasan Search: tidak mencari di folder `.git`, `node_modules`, `.build`, `DerivedData`, dan sejenisnya; file biner dan file > 1 MB dilewati; hasil dibatasi **200 match pertama**. Replace All memakai penggantian literal — tanda `$` di teks pengganti tidak dibaca sebagai backreference regex.
 
+## Cara pakai AI Diff (v0.4)
+
+1. Buka file yang mau diubah di editor, lalu tanya AI di panel kanan — misal *"perbaiki bug di file ini"* atau *"tambahkan fungsi sorting"*.
+2. System prompt CodePad sudah menginstruksikan AI: kalau diminta mengubah file, AI **harus** mengembalikan **seluruh isi file baru dalam SATU blok kode ```** (lengkap, dari baris pertama sampai terakhir), dengan ringkasan singkat boleh sebelum blok itu. Kalau user cuma minta penjelasan, AI jawab biasa dengan Markdown.
+3. Di bawah jawaban AI muncul tombol **Lihat Diff** (di samping **Apply ke editor** / **Copy**). Tap → sheet Diff terbuka: baris **merah** (`−`, background `#3D1A1A`) = baris lama yang dihapus, baris **hijau** (`+`, background `#1A3D1A`) = baris baru dari AI, baris abu-abu = tidak berubah. Header menampilkan nama file + jumlah `+N` / `−N`.
+4. **Accept** (hijau) → isi tab aktif diganti dengan hasil AI, tab ditandai dirty, auto-save (kalau ON) menyimpan 1 detik kemudian. **Revert** → sheet ditutup, **file lama tetap utuh, tidak ada perubahan sama sekali**. **Copy hasil baru** menyalin isi baru ke clipboard tanpa mengubah file.
+5. **Apply ke editor** (yang lama) **tetap ada** sebagai fallback — tapi jalurnya beda: ia **menempelkan (append) jawaban AI di akhir file aktif**, bukan mengganti isi file. Pakai **Lihat Diff → Accept** untuk perubahan file; pakai **Apply ke editor** hanya kalau kamu memang mau menempelkan potongan kode di akhir file.
+
+### Batasan AI Diff (jujur — baca ini)
+
+- **Diff hanya akurat kalau AI mengembalikan file lengkap dalam satu blok ```.** Kalau AI malah mengembalikan potongan/snippet (misal cuma fungsi yang diubah), diff akan membandingkan potongan itu dengan file lengkap — hasilnya menyesatkan: hampir semua baris file lama tampak "dihapus" (merah) dan potongan tampak "ditambah" (hijau). Kalau diff terlihat seperti itu, **jangan tekan Accept** — minta AI lagi dengan kata-kata *"kembalikan SELURUH isi file lengkap dalam satu blok kode"*.
+- **Blok yang dipakai adalah blok kode terbesar** di jawaban AI. Kalau AI memberi 2 blok (contoh kecil + file lengkap), yang terbesar dipakai — biasanya benar, tapi periksa dulu isi diff sebelum Accept.
+- **Diff dibatasi 1500 baris per sisi.** File yang lebih besar dipotong dan sheet menampilkan peringatan — periksa ujung file secara manual sebelum Accept.
+- **Accept tidak bisa di-undo dari sheet.** Setelah Accept, perubahan ada di tab (dirty) — kalau auto-save ON, file di disk ikut berubah 1 detik kemudian. Kalau ragu, tekan **Revert** dan minta AI mengulang.
+- Tombol **Lihat Diff** disembunyikan kalau jawaban AI tidak mengandung blok kode ```, dan disabled kalau tidak ada file aktif (muncul keterangan *"Buka file dulu untuk melihat diff"*). Tab gambar tidak bisa di-diff.
+
 ## Limitasi v0.1 (diketahui)
 
 - Monaco butuh internet (CDN jsdelivr) — offline, editor menampilkan pesan fallback.
@@ -168,7 +190,9 @@ Batasan Search: tidak mencari di folder `.git`, `node_modules`, `.build`, `Deriv
 
 - **v0.2 — Open Folder.** ✅ SELESAI.
 - **v0.3 — Auto-save + panel AI GPT + Code Search.** ✅ SELESAI.
-- **v0.3.1 — Fix ATS + safe area + preview gambar + satu Monaco per tab.** ✅ SELESAI di versi ini (berdasarkan tes Yoga di iPad 28 Nov 2026).
+- **v0.3.1 — Fix ATS + safe area + preview gambar + satu Monaco per tab.** ✅ SELESAI (berdasarkan tes Yoga di iPad 28 Nov 2026).
+- **v0.3.2 — Render Markdown jawaban AI.** ✅ SELESAI (jawaban AI tidak lagi tampil mentah dengan tanda `**` dan `` ` ``).
+- **v0.4 — AI Diff View (Accept / Revert).** ✅ SELESAI di versi ini (atas permintaan Yoga 28 Nov 2026: diff merah/hijau + Accept/Revert).
 - **Berikutnya — Terminal.** Terminal beneran (bukan palsu). Jalur yang dipertimbangkan: SSH ke laptop / code-server via Tailscale.
 - **Berikutnya — Extensions.** Sistem extension CodePad sendiri (bukan extension host VS Code). Baru dirancang setelah Terminal stabil.
 - Setelah itu: Git, Monaco offline/bundled, AI streaming.
@@ -177,6 +201,6 @@ Batasan Search: tidak mencari di folder `.git`, `node_modules`, `.build`, `Deriv
 
 - ❌ **Build belum pernah jalan di GitHub Actions runner** — project dibuat manual (tanpa Mac/Xcode di sini), jadi klaim "build lolos" belum bisa dibuat sampai satu run Actions hijau. Kalau run pertama merah, baca log `xcodebuild` — kemungkinan besar soal `project.pbxproj` manual / scheme / versi Xcode runner.
 - ❌ **Belum dites di iPad fisik** — tampilan, Monaco di WKWebView, keyboard Cmd+S/Cmd+P, dan koneksi 9router via Tailscale baru bisa dipastikan setelah sideload.
-- ✅ Yang sudah dicek di sini: struktur file lengkap, `project.pbxproj` menyebut semua 18 file Swift (termasuk `SearchService.swift` baru di v0.3), nama scheme (`CodePad`) konsisten antara `.pbxproj` ↔ `.xcscheme` ↔ workflow YAML, `monaco.html` ada dan tidak ada placeholder kosong, workflow YAML valid, `Info.plist` valid via plistlib (ATS **hanya** `NSAllowsArbitraryLoads=true`, `UIRequiresFullScreen` dari v0.1.1 tidak diubah, versi 0.3.1 / build 6), `grep ignoresSafeArea` di `CodePad/` kosong.
+- ✅ Yang sudah dicek di sini: struktur file lengkap, `project.pbxproj` menyebut semua 21 file Swift (termasuk `DiffService.swift` + `DiffView.swift` baru di v0.4), nama scheme (`CodePad`) konsisten antara `.pbxproj` ↔ `.xcscheme` ↔ workflow YAML, `monaco.html` ada dan tidak ada placeholder kosong, workflow YAML valid, `Info.plist` valid via plistlib (ATS **hanya** `NSAllowsArbitraryLoads=true`, `UIRequiresFullScreen` dari v0.1.1 tidak diubah, versi 0.4.0 / build 8), `grep ignoresSafeArea` di `CodePad/` kosong.
 - ✅ **v0.3 sudah dites Yoga di iPad fisik 28 Nov 2026** (iPadOS 27.2.1, sideload via Sideloadly): Open Folder jalan (folder GTA 6 Lower Thirds terbuka), Settings + model picker GPT 6 Sol jalan — tapi ketemu 3 bug yang diperbaiki di v0.3.1 (ATS gagal lagi, status bar menumpuk tab bar, PNG tidak bisa dibaca).
-- ❌ **v0.3.1 belum dites di iPad fisik / runner** — fix ATS, safe area, preview gambar, dan satu Monaco per tab baru bisa dipastikan setelah sideload v0.3.1 (idealnya install bersih, lihat catatan ATS di atas). Build GH Actions v0.3.1 juga belum jalan saat README ini ditulis.
+- ❌ **v0.4.0 belum dites di iPad fisik / runner** — AI Diff (LCS, Accept/Revert, blok kode terbesar), system prompt format satu-blok, dan tampilan diff merah/hijau baru bisa dipastikan setelah sideload v0.4.0. Build GH Actions v0.4.0 juga belum jalan saat README ini ditulis.

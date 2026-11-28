@@ -21,6 +21,11 @@ struct AIAgentPanel: View {
     @State private var isLoading = false
     @State private var errorText: String?
     @State private var showSettings = false
+    // v0.4 AI Diff: sheet + isi yang di-diff (ditangkap saat tombol ditekan).
+    @State private var showDiff = false
+    @State private var diffOldText = ""
+    @State private var diffNewText = ""
+    @State private var diffFileName = ""
 
     private let suggestions = ["Jelaskan file ini", "Cari bug di file ini", "Buatkan fungsi sorting"]
 
@@ -123,19 +128,46 @@ struct AIAgentPanel: View {
 
             // Last-assistant actions
             if let lastAI = messages.last(where: { $0.role == "assistant" }) {
-                HStack(spacing: 8) {
-                    Button("Apply ke editor") {
-                        NotificationCenter.default.post(
-                            name: .applyAIToEditor,
-                            object: nil,
-                            userInfo: ["text": lastAI.text])
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Button("Apply ke editor") {
+                            NotificationCenter.default.post(
+                                name: .applyAIToEditor,
+                                object: nil,
+                                userInfo: ["text": lastAI.text])
+                        }
+                        .font(.system(size: 12, weight: .semibold))
+                        Button("Copy") {
+                            UIPasteboard.general.string = lastAI.text
+                        }
+                        .font(.system(size: 12))
+                        // v0.4 AI Diff: hanya muncul kalau jawaban AI
+                        // mengandung blok kode ``` (calon isi file baru).
+                        // Jalur utama untuk perubahan file; "Apply ke
+                        // editor" tetap ada sebagai fallback (append ke
+                        // akhir file, bukan ganti isi file).
+                        if let newContent = DiffService.extractLargestCodeBlock(from: lastAI.text) {
+                            Button("Lihat Diff") {
+                                diffOldText = fileStore.activeTab?.content ?? ""
+                                diffNewText = newContent
+                                diffFileName = fileStore.activeTab?.file.name ?? ""
+                                showDiff = true
+                            }
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.green)
+                            .disabled(fileStore.activeTab == nil || fileStore.activeTab?.isImage == true)
+                            .help("Lihat perubahan AI sebagai diff merah/hijau, lalu Accept atau Revert")
+                        }
+                        Spacer()
                     }
-                    .font(.system(size: 12, weight: .semibold))
-                    Button("Copy") {
-                        UIPasteboard.general.string = lastAI.text
+                    // Tidak ada file aktif tapi ada blok kode: beri tahu
+                    // kenapa tombol diff tidak bisa dipakai.
+                    if DiffService.extractLargestCodeBlock(from: lastAI.text) != nil,
+                       fileStore.activeTab == nil {
+                        Text("Buka file dulu untuk melihat diff.")
+                            .font(.system(size: 11))
+                            .foregroundColor(.orange)
                     }
-                    .font(.system(size: 12))
-                    Spacer()
                 }
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 Divider().background(Color(white: 0.2))
@@ -214,6 +246,12 @@ struct AIAgentPanel: View {
         .frame(width: 320)
         .background(Color(hex: 0x252526))
         .sheet(isPresented: $showSettings) { SettingsView().environmentObject(aiSettings) }
+        // v0.4: sheet diff — old/new ditangkap saat tombol ditekan, jadi
+        // isi yang dibandingkan tidak berubah kalau user sempat mengetik.
+        .sheet(isPresented: $showDiff) {
+            DiffView(fileName: diffFileName, oldText: diffOldText, newText: diffNewText)
+                .environmentObject(fileStore)
+        }
     }
 
     /// Verifikasi koneksi saja (GET /v1/models). Hasilnya disimpan sebagai
@@ -244,7 +282,13 @@ struct AIAgentPanel: View {
         isLoading = true
 
         var apiMessages: [NineRouterService.ChatMessage] = [
-            .init(role: "system", content: "Kamu adalah AI coding assistant di CodePad (VS Code clone iPad). Jawab ringkas, dalam Bahasa Indonesia. Kalau diminta kode, berikan hanya kode yang diminta tanpa penjelasan berlebih kecuali diminta.")
+            // v0.4 AI Diff — aturan format jawaban saat mengubah file:
+            // SATU blok kode ``` berisi SELURUH isi file baru (lengkap,
+            // dari baris pertama sampai terakhir), ringkasan singkat
+            // BOLEH sebelum blok. Tanpa format ini CodePad tidak bisa
+            // menghitung diff merah/hijau yang benar. Penjelasan biasa
+            // (tanpa ubah file) tetap dijawab normal dengan Markdown.
+            .init(role: "system", content: "Kamu adalah AI coding assistant di CodePad (VS Code clone iPad). Jawab ringkas, dalam Bahasa Indonesia. ATURAN PERUBAHAN FILE: kalau user minta mengubah, memperbaiki, atau membuat ulang isi file aktif, kembalikan SELURUH isi file baru dalam SATU blok kode ``` saja — satu blok, lengkap dari baris pertama sampai terakhir, tanpa penjelasan di dalam blok. Ringkasan singkat BOLEH ditulis sebelum blok itu. Jangan pecah jadi beberapa blok dan jangan hanya kirim potongan yang berubah. Kalau user cuma minta penjelasan atau bertanya tanpa mengubah file, jawab biasa dengan Markdown.")
         ]
         // v0.3.1: tab gambar tidak punya konten teks — jangan kirim konteks kosong.
         if aiSettings.includeActiveFile, let tab = fileStore.activeTab, !tab.isImage {
