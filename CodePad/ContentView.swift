@@ -31,7 +31,6 @@ struct ContentView: View {
             }
             StatusBar()
         }
-        .ignoresSafeArea(.all)
         .background(Color(hex: 0x1E1E1E))
         .overlay {
             if showCommandPalette {
@@ -62,7 +61,7 @@ struct ContentView: View {
             // focused; appending to the tab content is the reliable fallback
             // and is what the user sees saved on Cmd+S.
             guard let text = note.userInfo?["text"] as? String else { return }
-            guard var tab = fileStore.activeTab else { return }
+            guard var tab = fileStore.activeTab, !tab.isImage else { return }
             tab.content += (tab.content.isEmpty ? "" : "\n") + text
             tab.isDirty = true
             fileStore.activeTab = tab

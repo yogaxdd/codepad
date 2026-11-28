@@ -239,7 +239,8 @@ struct AIAgentPanel: View {
         var apiMessages: [NineRouterService.ChatMessage] = [
             .init(role: "system", content: "Kamu adalah AI coding assistant di CodePad (VS Code clone iPad). Jawab ringkas, dalam Bahasa Indonesia. Kalau diminta kode, berikan hanya kode yang diminta tanpa penjelasan berlebih kecuali diminta.")
         ]
-        if aiSettings.includeActiveFile, let tab = fileStore.activeTab {
+        // v0.3.1: tab gambar tidak punya konten teks — jangan kirim konteks kosong.
+        if aiSettings.includeActiveFile, let tab = fileStore.activeTab, !tab.isImage {
             apiMessages.append(.init(role: "user", content:
                 "Konteks file aktif (\(tab.file.name), bahasa \(tab.language)):\n```\(tab.language)\n\(tab.content)\n```"))
         }

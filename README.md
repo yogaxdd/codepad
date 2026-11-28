@@ -1,4 +1,4 @@
-# CodePad v0.3 — Clone Tampilan VS Code untuk iPad
+# CodePad v0.3.1 — Clone Tampilan VS Code untuk iPad
 
 **CodePad** adalah clone tampilan VS Code untuk iPad, ditulis dari nol di **SwiftUI + Monaco Editor**.
 Bukan port literal codebase VS Code — baca bagian "Jujur: apa yang di-port" di bawah sebelum berharap lebih.
@@ -16,6 +16,10 @@ Bukan port literal codebase VS Code — baca bagian "Jujur: apa yang di-port" di
 | Tabs + Save | ✅ tab editor dengan dot dirty, **Cmd+S** simpan, tutup tab (tutup tab menyimpan dulu) |
 | **Auto-save (v0.3)** | ✅ **ON default** — simpan otomatis 1 detik setelah berhenti mengetik; toggle di Settings → Editor. **Dot dirty 10pt bisa di-tap** untuk menyimpan file itu; kalau sudah tersimpan dot berubah jadi **X** (tutup tab) |
 | **Code Search (v0.3)** | ✅ Search + Replace lintas file di folder aktif (ikon kaca pembesar): toggle **Aa** (case sensitive), **ab** (whole word), **.\*** (regex), hasil per file + nomor baris, tap hasil = buka file + lompat ke barisnya di Monaco, Replace per match + Replace All |
+| **ATS fix (v0.3.1)** | ✅ **Root cause ketemu:** v0.3 berisi `NSAllowsLocalNetworking` bersamaan dengan `NSAllowsArbitraryLoads` — sejak iOS 10, kehadiran key itu membuat sistem **mengabaikan** `NSAllowsArbitraryLoads`, dan LocalNetworking hanya mengizinkan alamat lokal (bukan IP publik `43.134.95.180`). v0.3.1 **menghapus** `NSAllowsLocalNetworking`; ATS di `Info.plist` sekarang hanya berisi `NSAllowsArbitraryLoads=true` |
+| **Safe area (v0.3.1)** | ✅ `.ignoresSafeArea(.all)` di `ContentView` **dihapus** — status bar iPad tidak lagi menumpuk tab bar / header. Catatan jujur: `UIRequiresFullScreen=true` tetap ada di `Info.plist`, tapi di iPadOS 27 key itu sudah diabaikan Apple (scene bisa di-resize) — jadi yang dijamin adalah konten tidak nabrak status bar di semua ukuran window, **bukan** "pasti fullscreen" |
+| **Preview gambar (v0.3.1)** | ✅ File gambar (png/jpg/jpeg/gif/webp/heic/bmp/tif) dibuka sebagai **preview gambar** (nama + dimensi + ukuran file), bukan dipaksa jadi teks. File biner lain tidak lagi membuka tab kosong — muncul error jelas "File biner, tidak bisa dibuka sebagai teks". Tab gambar tidak pernah disimpan sebagai teks |
+| **Satu Monaco per tab (v0.3.1)** | ✅ `MonacoWebView` diberi `.id(tab.id)` — ganti tab me-reload Monaco, tapi isi tab **dijamin benar** (sebelumnya satu web view dipakai ulang dan konten tab baru kadang tidak ter-push, editor tampak kosong). Trade-off: ganti tab sedikit lebih lambat (ratusan ms, dari cache) |
 | Command Palette | ✅ **Cmd+P** — cari file + perintah (Save, Settings, Toggle Terminal) |
 | Status Bar | ✅ branch `main`, Ln/Col dari cursor Monaco, bahasa file aktif, UTF-8 |
 | AI Agent panel (kanan, ikon sparkles) | ✅ chat ke **9router** via OpenAI-compatible `POST /v1/chat/completions` (non-streaming), toggle sertakan file aktif, **Apply ke editor** + Copy. **v0.3: layout ala Antigravity** — empty state sapaan, input bar di bawah, model picker nama ramah |
@@ -48,6 +52,8 @@ iPad (CodePad.app, SwiftUI)
 │     root bisa diganti ke folder eksternal lewat Open Folder (v0.2),
 │     bookmark security-scoped di UserDefaults ("codepad.folderBookmark");
 │     v0.3: Auto-save (debounce 1 detik, default ON), saveTab(), jump line
+│     v0.3.1: preview gambar (FileItem.isImage, EditorTab.isImage),
+│     satu Monaco per tab (.id(tab.id)), safe area dihormati
 ├── DocumentPicker (UIDocumentPickerViewController)     — pilih folder
 │     dari Files app, formSheet (aman di iPad, tanpa popover anchor)
 ├── SearchService (v0.3) — search/replace lintas file, NSRegularExpression
@@ -63,7 +69,7 @@ File Swift: `CodePad/App/CodePadApp.swift` (entry + Cmd+S / Cmd+P / Cmd+,),
 `CodePad/ContentView.swift` (layout), `CodePad/Models/` (`FileItem`, `EditorTab`, `AISettings`
 — v0.3: `GPTModel` + daftar 6 model GPT), `CodePad/Services/` (`FileStore` — v0.3: auto-save
 + jump line, `NineRouterService`, `SearchService` — v0.3), `CodePad/Views/` (ActivityBar,
-SidebarView — v0.3: panel Code Search, EditorView — v0.3: dot save + jump line, MonacoWebView
+SidebarView — v0.3: panel Code Search, EditorView — v0.3.1: preview gambar + .id(tab.id), MonacoWebView
 — v0.3: `revealLine`, StatusBar, AIAgentPanel — v0.3: layout Antigravity, CommandPalette,
 SettingsView — v0.3: toggle Auto-save + picker GPT, TerminalPanel, `DocumentPicker` — Open Folder v0.2).
 
@@ -123,7 +129,7 @@ Di halaman run Actions yang sukses → **Artifacts → CodePad-unsigned-ipa** �
 - **Folder iCloud harus sudah ter-download.** Kalau file di iCloud cuma ada di cloud (ikon awan), buka dulu filenya di Files app sampai ter-download, baru buka di CodePad. File yang belum ter-download akan gagal dibaca (CodePad menampilkan error, tidak crash).
 - **Bookmark bisa hilang** setelah app dihapus / reinstall, setelah iOS mencabut izin, atau kalau folder sumbernya dihapus / USB dicabut. Kalau terjadi, buka ulang foldernya lewat Open Folder… — data di folder tidak hilang, yang hilang cuma izin aksesnya.
 - **Folder besar / sangat dalam:** tree Explorer dibatasi kedalaman 8 level dan 1000 item per folder supaya UI tidak freeze. File di luar batas itu tetap ada di disk — buka subfoldernya langsung.
-- **File biner / format tidak dikenal** (gambar, zip, dsb) bisa dibuka tapi isinya tidak bisa diedit sebagai teks — CodePad menampilkan tab kosong + pesan error, bukan crash.
+- **File gambar** (png/jpg/webp/dll) dibuka sebagai preview gambar (v0.3.1). **File biner lain** (zip, dsb) tidak bisa dibuka sebagai teks — CodePad menampilkan pesan error jelas dan tidak membuka tab kosong.
 - Folder Documents app tetap terlihat di Files app (`UIFileSharingEnabled` + `LSSupportsOpeningDocumentsInPlace`), jadi file sample bisa diambil dari luar.
 
 ## Cara isi 9router
@@ -136,6 +142,7 @@ Di halaman run Actions yang sukses → **Artifacts → CodePad-unsigned-ipa** �
 3. **API Key:** key yang dibuat di dashboard 9router → **Endpoint & Key → Create Key**. Key disimpan di UserDefaults iPad, tidak pernah di-hardcode di repo.
 4. **Model:** pilih dari picker di bawah input panel AI (atau Settings → Model) — hanya 6 model GPT: GPT 5.6 Sol, GPT 6 Sol, GPT 6 Astra, GPT 6.1 Sol, GPT 6.2 Astra, GPT 6.2 Sol. Yang dikirim ke 9router adalah ID-nya (`cx/gpt-6-sol`, dst).
 5. **Tes koneksi (GET /v1/models)** di Settings hanya untuk memastikan 9router bisa dijangkau — daftar hasil fetch TIDAK mengubah picker model.
+6. **Kalau Tes koneksi masih gagal setelah update ke v0.3.1: uninstall CodePad dulu, baru install ulang.** iOS kadang tidak mengganti `Info.plist` saat install timpa, jadi aturan ATS lama (yang membatalkan `NSAllowsArbitraryLoads`) tetap dipakai. Install bersih memastikan `Info.plist` baru — yang hanya berisi `NSAllowsArbitraryLoads=true` — yang dipakai.
 6. Di panel AI, aktifkan **"Sertakan file aktif sebagai konteks"** kalau mau AI membaca file yang sedang dibuka.
 
 ## Cara pakai Auto-save & Code Search (v0.3)
@@ -160,7 +167,8 @@ Batasan Search: tidak mencari di folder `.git`, `node_modules`, `.build`, `Deriv
 ## Roadmap
 
 - **v0.2 — Open Folder.** ✅ SELESAI.
-- **v0.3 — Auto-save + panel AI GPT + Code Search.** ✅ SELESAI di versi ini.
+- **v0.3 — Auto-save + panel AI GPT + Code Search.** ✅ SELESAI.
+- **v0.3.1 — Fix ATS + safe area + preview gambar + satu Monaco per tab.** ✅ SELESAI di versi ini (berdasarkan tes Yoga di iPad 28 Nov 2026).
 - **Berikutnya — Terminal.** Terminal beneran (bukan palsu). Jalur yang dipertimbangkan: SSH ke laptop / code-server via Tailscale.
 - **Berikutnya — Extensions.** Sistem extension CodePad sendiri (bukan extension host VS Code). Baru dirancang setelah Terminal stabil.
 - Setelah itu: Git, Monaco offline/bundled, AI streaming.
@@ -169,5 +177,6 @@ Batasan Search: tidak mencari di folder `.git`, `node_modules`, `.build`, `Deriv
 
 - ❌ **Build belum pernah jalan di GitHub Actions runner** — project dibuat manual (tanpa Mac/Xcode di sini), jadi klaim "build lolos" belum bisa dibuat sampai satu run Actions hijau. Kalau run pertama merah, baca log `xcodebuild` — kemungkinan besar soal `project.pbxproj` manual / scheme / versi Xcode runner.
 - ❌ **Belum dites di iPad fisik** — tampilan, Monaco di WKWebView, keyboard Cmd+S/Cmd+P, dan koneksi 9router via Tailscale baru bisa dipastikan setelah sideload.
-- ✅ Yang sudah dicek di sini: struktur file lengkap, `project.pbxproj` menyebut semua 18 file Swift (termasuk `SearchService.swift` baru di v0.3), nama scheme (`CodePad`) konsisten antara `.pbxproj` ↔ `.xcscheme` ↔ workflow YAML, `monaco.html` ada dan tidak ada placeholder kosong, workflow YAML valid, `Info.plist` valid (ATS + `UIRequiresFullScreen` dari v0.1.1 tidak diubah, versi 0.3.0 / build 5).
-- ❌ **v0.3 belum dites di iPad fisik / runner** — auto-save debounce, tap dot save, jump-to-line dari Search, replace lintas file, dan picker 6 model GPT baru bisa dipastikan setelah sideload v0.3. Build GH Actions v0.3 juga belum jalan saat README ini ditulis.
+- ✅ Yang sudah dicek di sini: struktur file lengkap, `project.pbxproj` menyebut semua 18 file Swift (termasuk `SearchService.swift` baru di v0.3), nama scheme (`CodePad`) konsisten antara `.pbxproj` ↔ `.xcscheme` ↔ workflow YAML, `monaco.html` ada dan tidak ada placeholder kosong, workflow YAML valid, `Info.plist` valid via plistlib (ATS **hanya** `NSAllowsArbitraryLoads=true`, `UIRequiresFullScreen` dari v0.1.1 tidak diubah, versi 0.3.1 / build 6), `grep ignoresSafeArea` di `CodePad/` kosong.
+- ✅ **v0.3 sudah dites Yoga di iPad fisik 28 Nov 2026** (iPadOS 27.2.1, sideload via Sideloadly): Open Folder jalan (folder GTA 6 Lower Thirds terbuka), Settings + model picker GPT 6 Sol jalan — tapi ketemu 3 bug yang diperbaiki di v0.3.1 (ATS gagal lagi, status bar menumpuk tab bar, PNG tidak bisa dibaca).
+- ❌ **v0.3.1 belum dites di iPad fisik / runner** — fix ATS, safe area, preview gambar, dan satu Monaco per tab baru bisa dipastikan setelah sideload v0.3.1 (idealnya install bersih, lihat catatan ATS di atas). Build GH Actions v0.3.1 juga belum jalan saat README ini ditulis.

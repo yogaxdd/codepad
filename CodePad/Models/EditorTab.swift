@@ -6,6 +6,11 @@ struct EditorTab: Identifiable, Hashable {
     let id = UUID()
     let file: FileItem
     var content: String
+    /// v0.3.1: tab preview gambar — content kosong, tidak pernah disimpan
+    /// sebagai teks (saveTab menolak tab gambar, supaya file tidak tertimpa).
+    var isImage: Bool = false
+    /// Ukuran file saat dibuka (byte), ditampilkan di header preview gambar.
+    var fileSize: Int64 = 0
     var isDirty: Bool = false
     var cursorLine: Int = 1
     var cursorColumn: Int = 1

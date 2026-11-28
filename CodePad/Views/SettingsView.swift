@@ -43,6 +43,15 @@ struct SettingsView: View {
                     if let result = testResult {
                         Text(result).font(.system(size: 12)).foregroundColor(.secondary)
                     }
+                    // v0.3.1: root cause ATS yang sebenarnya — v0.3 berisi
+                    // NSAllowsLocalNetworking BERSAMAAN dengan
+                    // NSAllowsArbitraryLoads; sejak iOS 10, kehadiran key
+                    // itu membuat sistem MENGABAIKAN NSAllowsArbitraryLoads,
+                    // dan LocalNetworking hanya mengizinkan alamat lokal
+                    // (bukan IP publik 43.134.95.180). v0.3.1 menghapus key
+                    // itu, jadi hanya NSAllowsArbitraryLoads yang tersisa.
+                    Text("Kalau Tes koneksi masih gagal setelah update: uninstall CodePad dulu, baru install ulang — iOS kadang tidak mengganti Info.plist saat install timpa, jadi aturan ATS lama tetap dipakai.")
+                        .font(.system(size: 12)).foregroundColor(.secondary)
                 }
                 Section(header: Text("Terminal")) {
                     Text("Terminal — Coming Soon (roadmap berikutnya).")
@@ -53,7 +62,7 @@ struct SettingsView: View {
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
                 Section(header: Text("Tentang")) {
-                    Text("CodePad v0.3.0 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v0.3: Auto-save + dot save di tab, panel AI ala Antigravity (6 model GPT), Code Search + Replace. Bukan port literal codebase VS Code: extension host, debug, dan LSP penuh belum ada.")
+                    Text("CodePad v0.3.1 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v0.3.1: fix ATS (hapus NSAllowsLocalNetworking yang membatalkan NSAllowsArbitraryLoads), konten tidak lagi menumpuk status bar (safe area dihormati), preview gambar, dan satu Monaco per tab supaya isi tab selalu benar. Bukan port literal codebase VS Code: extension host, debug, dan LSP penuh belum ada.")
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
             }

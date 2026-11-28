@@ -11,6 +11,13 @@ struct FileItem: Identifiable, Hashable {
 
     var fileExtension: String { url.pathExtension.lowercased() }
 
+    /// v0.3.1: ekstensi gambar yang dibuka sebagai preview, BUKAN teks.
+    /// svg sengaja tidak masuk — svg adalah XML teks, dibuka di Monaco.
+    static let imageExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "bmp", "tif", "tiff"
+    ]
+    var isImage: Bool { !isDirectory && Self.imageExtensions.contains(fileExtension) }
+
     /// SF Symbol used in the Explorer, VS Code-style.
     var iconName: String {
         if isDirectory { return "folder.fill" }

@@ -204,7 +204,7 @@ final class FileStore: ObservableObject {
     }
 
     private func saveAllDirtyTabs() {
-        for var tab in openTabs where tab.isDirty {
+        for var tab in openTabs where tab.isDirty && !tab.isImage {
             do {
                 try tab.content.write(to: tab.file.url, atomically: true, encoding: .utf8)
                 tab.isDirty = false
@@ -268,23 +268,49 @@ final class FileStore: ObservableObject {
             activeTabID = existing.id
             return
         }
+        // v0.3.1: gambar dibuka sebagai preview, BUKAN dipaksa jadi teks.
+        // String(contentsOf:) pada PNG selalu gagal dan dulu menghasilkan
+        // tab kosong + error merah — sekarang jadi tab preview gambar.
+        if item.isImage {
+            let size = (try? FileManager.default.attributesOfItem(atPath: item.url.path)[.size] as? Int64) ?? 0
+            if let data = try? Data(contentsOf: item.url), !data.isEmpty {
+                var tab = EditorTab(file: item, content: "")
+                tab.isImage = true
+                tab.fileSize = size
+                openTabs.append(tab)
+                activeTabID = tab.id
+            } else {
+                lastError = "Tidak bisa membaca gambar \(item.name) (file kosong / belum ter-download dari iCloud)."
+            }
+            return
+        }
         do {
             let content = try String(contentsOf: item.url, encoding: .utf8)
             let tab = EditorTab(file: item, content: content)
             openTabs.append(tab)
             activeTabID = tab.id
         } catch {
+            // Fallback: teks non-UTF-8 (mis. Latin-1) tanpa byte NUL.
+            if let data = try? Data(contentsOf: item.url),
+               !data.prefix(8192).contains(0),
+               let content = String(data: data, encoding: .isoLatin1) {
+                let tab = EditorTab(file: item, content: content)
+                openTabs.append(tab)
+                activeTabID = tab.id
+                return
+            }
             // File biner / belum ter-download dari iCloud / permission:
-            // buka tab kosong + beri tahu pengguna, jangan crash.
-            lastError = "Tidak bisa membaca \(item.name): \(error.localizedDescription)"
-            let tab = EditorTab(file: item, content: "")
-            openTabs.append(tab)
-            activeTabID = tab.id
+            // v0.3.1 JANGAN buka tab kosong diam-diam — beri error jelas
+            // dan jangan buat tab, supaya editor tidak tampak "kosong".
+            lastError = "File biner, tidak bisa dibuka sebagai teks: \(item.name)"
         }
     }
 
     /// Simpan satu tab (dipakai Cmd+S, tap dot dirty, auto-save, close tab).
     func saveTab(_ tab: EditorTab) {
+        // v0.3.1: tab gambar tidak pernah disimpan sebagai teks — content-nya
+        // kosong, menimpanya akan menghapus file gambar.
+        guard !tab.isImage else { return }
         guard var current = openTabs.first(where: { $0.id == tab.id }) else { return }
         do {
             // Menulis langsung ke file asli di folder yang dibuka
@@ -326,7 +352,7 @@ final class FileStore: ObservableObject {
     }
 
     func updateActiveTabContent(_ text: String) {
-        guard var tab = activeTab else { return }
+        guard var tab = activeTab, !tab.isImage else { return }
         if tab.content != text {
             tab.content = text
             tab.isDirty = true
@@ -339,6 +365,7 @@ final class FileStore: ObservableObject {
     /// Baris disimpan di pendingJumpLine, dikonsumsi MonacoWebView sekali.
     func openFileAtLine(_ item: FileItem, line: Int) {
         openFile(item)
+        guard !item.isImage else { return }
         pendingJumpLine = max(1, line)
         if var tab = activeTab {
             tab.cursorLine = max(1, line)
@@ -350,7 +377,7 @@ final class FileStore: ObservableObject {
     /// Muat ulang konten tab dari disk (dipakai setelah Replace di Search).
     /// Tab jadi bersih (tidak dirty) karena isinya sama dengan file di disk.
     func reloadTabContent(for url: URL) {
-        guard var tab = openTabs.first(where: { $0.file.url == url }) else { return }
+        guard var tab = openTabs.first(where: { $0.file.url == url }), !tab.isImage else { return }
         guard let content = try? String(contentsOf: url, encoding: .utf8) else { return }
         tab.content = content
         tab.isDirty = false
@@ -429,7 +456,7 @@ final class FileStore: ObservableObject {
             ("README.md", """
             # CodePad — Sample Project
 
-            Selamat datang di CodePad v0.3 — clone tampilan VS Code untuk iPad.
+            Selamat datang di CodePad v0.3.1 — clone tampilan VS Code untuk iPad.
 
             - Explorer di kiri, editor Monaco di tengah, AI Agent di kanan.
             - Buka `main.swift` atau `app.js`, edit — Auto-save ON (1 detik
