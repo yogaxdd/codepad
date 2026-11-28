@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>CodePad — Monaco Editor</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #1e1e1e; }
+  #editor { width: 100%; height: 100%; }
+  #fallback {
+    display: none; color: #ccc; font: 14px -apple-system, sans-serif;
+    padding: 24px; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<div id="editor"></div>
+<div id="fallback">
+  <b>Monaco gagal dimuat (butuh internet — CDN jsdelivr).</b><br>
+  Periksa koneksi iPad, lalu buka ulang file. Editor ini memakai Monaco
+  dari CDN, sama seperti vscode.dev. Di v0.1 belum ada Monaco offline/bundled.
+</div>
+<script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js"></script>
+<script>
+  // Language map: file extension -> Monaco language id.
+  // Swift-side EditorTab.language already maps, this is the JS fallback.
+  var LANG_FROM_EXT = {
+    swift: 'swift', js: 'javascript', ts: 'typescript', jsx: 'javascript',
+    tsx: 'typescript', json: 'json', html: 'html', htm: 'html', css: 'css',
+    py: 'python', md: 'markdown', markdown: 'markdown', sh: 'shell',
+    xml: 'xml', yaml: 'yaml', yml: 'yaml', c: 'c', cpp: 'cpp'
+  };
+  var editor = null;
+  var pendingValue = '';
+  var pendingLanguage = 'plaintext';
+
+  function post(type, extra) {
+    var msg = Object.assign({ type: type }, extra || {});
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.monacoBridge) {
+      window.webkit.messageHandlers.monacoBridge.postMessage(msg);
+    }
+  }
+
+  // Called by Swift (MonacoWebView.Coordinator.syncIfNeeded).
+  window.setEditorValue = function (text) {
+    if (editor) {
+      var model = editor.getModel();
+      if (model && model.getValue() !== text) model.setValue(text);
+    } else {
+      pendingValue = text;
+    }
+  };
+  window.setEditorLanguage = function (langId) {
+    if (editor) {
+      var model = editor.getModel();
+      if (model) monaco.editor.setModelLanguage(model, langId || 'plaintext');
+    } else {
+      pendingLanguage = langId || 'plaintext';
+    }
+  };
+  window.insertTextAtCursor = function (text) {
+    if (!editor) return;
+    var pos = editor.getPosition();
+    editor.executeEdits('ai-apply', [{ range: new monaco.Range(pos.lineNumber, pos.column, pos.lineNumber, pos.column), text: text }]);
+    editor.focus();
+  };
+  window.getEditorValue = function () {
+    return editor ? editor.getModel().getValue() : pendingValue;
+  };
+
+  require.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs' } });
+  require(['vs/editor/editor.main'], function () {
+    editor = monaco.editor.create(document.getElementById('editor'), {
+      value: pendingValue,
+      language: pendingLanguage,
+      theme: 'vs-dark',
+      automaticLayout: true,
+      minimap: { enabled: true },
+      fontSize: 14,
+      fontFamily: "'SF Mono', Menlo, Monaco, monospace",
+      lineNumbers: 'on',
+      wordWrap: 'on',
+      tabSize: 2,
+      scrollBeyondLastLine: false,
+      renderLineHighlight: 'all'
+    });
+    editor.onDidChangeModelContent(function () {
+      post('contentChanged', { value: editor.getModel().getValue() });
+    });
+    editor.onDidChangeCursorPosition(function (e) {
+      post('cursor', { line: e.position.lineNumber, column: e.position.column });
+    });
+    post('ready', {});
+  }, function (err) {
+    document.getElementById('editor').style.display = 'none';
+    document.getElementById('fallback').style.display = 'block';
+  });
+</script>
+</body>
+</html>

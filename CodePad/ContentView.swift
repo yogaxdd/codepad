@@ -1,0 +1,77 @@
+import SwiftUI
+
+/// Root layout — VS Code Dark+ workbench, iPad landscape-first:
+/// [Activity Bar 48] [Sidebar 260] [Editor + Terminal] [AI Panel 320?]
+/// [Status Bar 24, biru #007ACC]
+struct ContentView: View {
+    @EnvironmentObject private var fileStore: FileStore
+    @EnvironmentObject private var aiSettings: AISettings
+    @State private var activity: ActivityItem = .explorer
+    @State private var showAIPanel = false
+    @State private var showTerminal = false
+    @State private var showCommandPalette = false
+    @State private var showSettings = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ActivityBar(selected: $activity, onAISelected: { showAIPanel.toggle() })
+                SidebarView(selected: $activity)
+                VStack(spacing: 0) {
+                    EditorView()
+                    if showTerminal {
+                        Divider().background(Color(white: 0.15))
+                        TerminalPanel()
+                    }
+                }
+                if showAIPanel {
+                    Divider().background(Color(white: 0.15))
+                    AIAgentPanel()
+                }
+            }
+            StatusBar()
+        }
+        .background(Color(hex: 0x1E1E1E))
+        .overlay {
+            if showCommandPalette {
+                ZStack {
+                    Color.black.opacity(0.45)
+                        .onTapGesture { showCommandPalette = false }
+                    VStack {
+                        CommandPalette(isPresented: $showCommandPalette)
+                        Spacer()
+                    }
+                    .padding(.top, 80)
+                }
+            }
+        }
+        .sheet(isPresented: $showSettings) { SettingsView() }
+        .onReceive(NotificationCenter.default.publisher(for: .openSettings)) { _ in
+            showSettings = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openCommandPalette)) { _ in
+            showCommandPalette = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .toggleTerminal)) { _ in
+            showTerminal.toggle()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .applyAIToEditor)) { note in
+            // v0.1: "Apply ke editor" appends the AI reply to the active tab.
+            // The Monaco bridge itself inserts at cursor when the editor is
+            // focused; appending to the tab content is the reliable fallback
+            // and is what the user sees saved on Cmd+S.
+            guard let text = note.userInfo?["text"] as? String else { return }
+            guard var tab = fileStore.activeTab else { return }
+            tab.content += (tab.content.isEmpty ? "" : "\n") + text
+            tab.isDirty = true
+            fileStore.activeTab = tab
+        }
+        .onAppear {
+            // First launch: open the sample README so the editor is not empty.
+            if fileStore.openTabs.isEmpty,
+               let readme = fileStore.rootItems.first(where: { $0.name == "README.md" }) {
+                fileStore.openFile(readme)
+            }
+        }
+    }
+}

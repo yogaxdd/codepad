@@ -1,0 +1,9 @@
+# Xcode
+build/
+*.xcuserstate
+xcuserdata/
+DerivedData/
+*.ipa
+Payload/
+# macOS
+.DS_Store

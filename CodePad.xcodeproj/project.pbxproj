@@ -1,0 +1,388 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		C1B2C3D4E5F6000000000101 /* CodePadApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000101 /* CodePadApp.swift */; };
+		C1B2C3D4E5F6000000000102 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000102 /* ContentView.swift */; };
+		C1B2C3D4E5F6000000000103 /* FileItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000103 /* FileItem.swift */; };
+		C1B2C3D4E5F6000000000104 /* EditorTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000104 /* EditorTab.swift */; };
+		C1B2C3D4E5F6000000000105 /* AISettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000105 /* AISettings.swift */; };
+		C1B2C3D4E5F6000000000106 /* FileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000106 /* FileStore.swift */; };
+		C1B2C3D4E5F6000000000107 /* NineRouterService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000107 /* NineRouterService.swift */; };
+		C1B2C3D4E5F6000000000108 /* ActivityBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000108 /* ActivityBar.swift */; };
+		C1B2C3D4E5F6000000000109 /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000109 /* SidebarView.swift */; };
+		C1B2C3D4E5F600000000010A /* EditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F600000000010A /* EditorView.swift */; };
+		C1B2C3D4E5F600000000010B /* MonacoWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F600000000010B /* MonacoWebView.swift */; };
+		C1B2C3D4E5F600000000010C /* StatusBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F600000000010C /* StatusBar.swift */; };
+		C1B2C3D4E5F600000000010D /* AIAgentPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F600000000010D /* AIAgentPanel.swift */; };
+		C1B2C3D4E5F600000000010E /* CommandPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F600000000010E /* CommandPalette.swift */; };
+		C1B2C3D4E5F600000000010F /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F600000000010F /* SettingsView.swift */; };
+		C1B2C3D4E5F6000000000110 /* TerminalPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000110 /* TerminalPanel.swift */; };
+		C1B2C3D4E5F6000000000111 /* monaco.html in Resources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000111 /* monaco.html */; };
+		C1B2C3D4E5F6000000000112 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000112 /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		B1B2C3D4E5F6000000000101 /* CodePadApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodePadApp.swift; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000000000102 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000000000103 /* FileItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileItem.swift; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000000000104 /* EditorTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorTab.swift; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000000000105 /* AISettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AISettings.swift; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000000000106 /* FileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileStore.swift; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000000000107 /* NineRouterService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NineRouterService.swift; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000000000108 /* ActivityBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBar.swift; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000000000109 /* SidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarView.swift; sourceTree = "<group>"; };
+		B1B2C3D4E5F600000000010A /* EditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorView.swift; sourceTree = "<group>"; };
+		B1B2C3D4E5F600000000010B /* MonacoWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonacoWebView.swift; sourceTree = "<group>"; };
+		B1B2C3D4E5F600000000010C /* StatusBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBar.swift; sourceTree = "<group>"; };
+		B1B2C3D4E5F600000000010D /* AIAgentPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIAgentPanel.swift; sourceTree = "<group>"; };
+		B1B2C3D4E5F600000000010E /* CommandPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandPalette.swift; sourceTree = "<group>"; };
+		B1B2C3D4E5F600000000010F /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000000000110 /* TerminalPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalPanel.swift; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000000000111 /* monaco.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = monaco.html; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000000000112 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000000000113 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000000003 /* CodePad.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CodePad.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A1B2C3D4E5F600000000000E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A1B2C3D4E5F6000000000004 = {
+			isa = PBXGroup;
+			children = (
+				A1B2C3D4E5F6000000000005 /* CodePad */,
+				A1B2C3D4E5F60000000000B /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A1B2C3D4E5F6000000000005 /* CodePad */ = {
+			isa = PBXGroup;
+			children = (
+				A1B2C3D4E5F6000000000006 /* App */,
+				B1B2C3D4E5F6000000000102 /* ContentView.swift */,
+				A1B2C3D4E5F6000000000007 /* Models */,
+				A1B2C3D4E5F6000000000008 /* Services */,
+				A1B2C3D4E5F6000000000009 /* Views */,
+				A1B2C3D4E5F60000000000A /* Resources */,
+				B1B2C3D4E5F6000000000112 /* Assets.xcassets */,
+				B1B2C3D4E5F6000000000113 /* Info.plist */,
+			);
+			path = CodePad;
+			sourceTree = "<group>";
+		};
+		A1B2C3D4E5F6000000000006 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				B1B2C3D4E5F6000000000101 /* CodePadApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		A1B2C3D4E5F6000000000007 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				B1B2C3D4E5F6000000000103 /* FileItem.swift */,
+				B1B2C3D4E5F6000000000104 /* EditorTab.swift */,
+				B1B2C3D4E5F6000000000105 /* AISettings.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		A1B2C3D4E5F6000000000008 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				B1B2C3D4E5F6000000000106 /* FileStore.swift */,
+				B1B2C3D4E5F6000000000107 /* NineRouterService.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		A1B2C3D4E5F6000000000009 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				B1B2C3D4E5F6000000000108 /* ActivityBar.swift */,
+				B1B2C3D4E5F6000000000109 /* SidebarView.swift */,
+				B1B2C3D4E5F600000000010A /* EditorView.swift */,
+				B1B2C3D4E5F600000000010B /* MonacoWebView.swift */,
+				B1B2C3D4E5F600000000010C /* StatusBar.swift */,
+				B1B2C3D4E5F600000000010D /* AIAgentPanel.swift */,
+				B1B2C3D4E5F600000000010E /* CommandPalette.swift */,
+				B1B2C3D4E5F600000000010F /* SettingsView.swift */,
+				B1B2C3D4E5F6000000000110 /* TerminalPanel.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		A1B2C3D4E5F60000000000A /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				B1B2C3D4E5F6000000000111 /* monaco.html */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		A1B2C3D4E5F60000000000B /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A1B2C3D4E5F6000000000003 /* CodePad.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A1B2C3D4E5F6000000000002 /* CodePad */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1B2C3D4E5F6000000000013 /* Build configuration list for PBXNativeTarget "CodePad" */;
+			buildPhases = (
+				A1B2C3D4E5F600000000000C /* Sources */,
+				A1B2C3D4E5F600000000000E /* Frameworks */,
+				A1B2C3D4E5F600000000000D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CodePad;
+			productName = CodePad;
+			productReference = A1B2C3D4E5F6000000000003 /* CodePad.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A1B2C3D4E5F6000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					A1B2C3D4E5F6000000000002 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = A1B2C3D4E5F6000000000014 /* Build configuration list for PBXProject "CodePad" */;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A1B2C3D4E5F6000000000004;
+			productRefGroup = A1B2C3D4E5F60000000000B /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A1B2C3D4E5F6000000000002 /* CodePad */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A1B2C3D4E5F600000000000D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C1B2C3D4E5F6000000000111 /* monaco.html in Resources */,
+				C1B2C3D4E5F6000000000112 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A1B2C3D4E5F600000000000C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C1B2C3D4E5F6000000000101 /* CodePadApp.swift in Sources */,
+				C1B2C3D4E5F6000000000102 /* ContentView.swift in Sources */,
+				C1B2C3D4E5F6000000000103 /* FileItem.swift in Sources */,
+				C1B2C3D4E5F6000000000104 /* EditorTab.swift in Sources */,
+				C1B2C3D4E5F6000000000105 /* AISettings.swift in Sources */,
+				C1B2C3D4E5F6000000000106 /* FileStore.swift in Sources */,
+				C1B2C3D4E5F6000000000107 /* NineRouterService.swift in Sources */,
+				C1B2C3D4E5F6000000000108 /* ActivityBar.swift in Sources */,
+				C1B2C3D4E5F6000000000109 /* SidebarView.swift in Sources */,
+				C1B2C3D4E5F600000000010A /* EditorView.swift in Sources */,
+				C1B2C3D4E5F600000000010B /* MonacoWebView.swift in Sources */,
+				C1B2C3D4E5F600000000010C /* StatusBar.swift in Sources */,
+				C1B2C3D4E5F600000000010D /* AIAgentPanel.swift in Sources */,
+				C1B2C3D4E5F600000000010E /* CommandPalette.swift in Sources */,
+				C1B2C3D4E5F600000000010F /* SettingsView.swift in Sources */,
+				C1B2C3D4E5F6000000000110 /* TerminalPanel.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A1B2C3D4E5F600000000000F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = CodePad/Info.plist;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.yogaxdd.codepad;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 2;
+			};
+			name = Debug;
+		};
+		A1B2C3D4E5F6000000000010 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = CodePad/Info.plist;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.yogaxdd.codepad;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 2;
+			};
+			name = Release;
+		};
+		A1B2C3D4E5F6000000000011 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFS = "";
+				MTL_ENABLE_DEBUG_INFO = YES;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A1B2C3D4E5F6000000000012 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFS = "";
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A1B2C3D4E5F6000000000013 /* Build configuration list for PBXNativeTarget "CodePad" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1B2C3D4E5F600000000000F /* Debug */,
+				A1B2C3D4E5F6000000000010 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1B2C3D4E5F6000000000014 /* Build configuration list for PBXProject "CodePad" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1B2C3D4E5F6000000000011 /* Debug */,
+				A1B2C3D4E5F6000000000012 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A1B2C3D4E5F6000000000001 /* Project object */;
+}

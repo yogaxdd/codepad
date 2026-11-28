@@ -1,0 +1,46 @@
+name: Build unsigned IPA
+
+# Trigger: setiap push ke main, atau manual dari tab Actions.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 16
+        run: |
+          ls /Applications/ | grep -i xcode
+          sudo xcode-select -s /Applications/Xcode_16.app/Contents/Developer || sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          xcodebuild -version
+
+      - name: Build (unsigned, Release, iphoneos)
+        run: |
+          xcodebuild -project CodePad.xcodeproj \
+            -scheme CodePad \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package unsigned IPA
+        run: |
+          ls build/Build/Products/Release-iphoneos/
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/CodePad.app Payload/
+          zip -r CodePad-unsigned.ipa Payload
+          ls -lh CodePad-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CodePad-unsigned-ipa
+          path: CodePad-unsigned.ipa
+          retention-days: 30
