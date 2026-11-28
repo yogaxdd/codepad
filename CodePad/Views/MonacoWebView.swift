@@ -12,6 +12,9 @@ struct MonacoWebView: UIViewRepresentable {
     var language: String
     var onTextChange: (String) -> Void
     var onCursorChange: (Int, Int) -> Void
+    /// Baris yang harus di-reveal (dari Code Search). Dikonsumsi sekali.
+    var revealLine: Int? = nil
+    var onRevealConsumed: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
@@ -34,6 +37,11 @@ struct MonacoWebView: UIViewRepresentable {
         // and the value actually differs (avoids clobbering typing).
         guard context.coordinator.isReady else { return }
         context.coordinator.syncIfNeeded(webView: webView, text: text, language: language)
+        // Code Search jump-to-line (v0.3): reveal sekali, lalu konsumsi.
+        if let line = revealLine {
+            context.coordinator.revealLine(webView: webView, line: line)
+            DispatchQueue.main.async { onRevealConsumed() }
+        }
     }
 
     final class Coordinator: NSObject, WKScriptMessageHandler {
@@ -41,6 +49,7 @@ struct MonacoWebView: UIViewRepresentable {
         var isReady = false
         private var lastPushedText: String?
         private var lastLanguage: String?
+        private var lastRevealedLine: Int?
 
         init(parent: MonacoWebView) { self.parent = parent }
 
@@ -78,6 +87,15 @@ struct MonacoWebView: UIViewRepresentable {
                 lastLanguage = language
                 webView.evaluateJavaScript("window.setEditorLanguage('\(language)');", completionHandler: nil)
             }
+        }
+
+        /// Code Search jump-to-line (v0.3): scroll ke baris + pindah cursor.
+        /// lastRevealedLine mencegah reveal berulang sebelum Swift
+        /// mengonsumsi permintaan (updateUIView bisa terpanggil berkali-kali).
+        func revealLine(webView: WKWebView, line: Int) {
+            guard lastRevealedLine != line else { return }
+            lastRevealedLine = line
+            webView.evaluateJavaScript("window.revealLine(\(line));", completionHandler: nil)
         }
 
         /// Called by AIAgentPanel "Apply ke editor" — inserts text at cursor.

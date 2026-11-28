@@ -2,7 +2,7 @@ import SwiftUI
 
 /// VS Code Activity Bar — 48pt wide, #333333, vertical SF Symbol icons.
 /// v0.1 scope (28 Nov): Explorer, Search, Source Control, AI.
-/// Extensions TIDAK ada di v0.1 — pindah ke v0.3. Ikonnya disisakan
+/// Extensions TIDAK ada di v0.1 — pindah ke roadmap berikutnya. Ikonnya disisakan
 /// abu-abu non-aktif bertuliskan "Soon", tanpa sistem extension sama sekali.
 enum ActivityItem: String, CaseIterable, Identifiable {
     case explorer, search, sourceControl, ai
@@ -54,7 +54,7 @@ struct ActivityBar: View {
                 .buttonStyle(.plain)
                 .help(item.label)
             }
-            // Extensions — v0.1: ikon abu-abu non-aktif, "Soon" (v0.3).
+            // Extensions — v0.1: ikon abu-abu non-aktif, "Soon" (roadmap berikutnya).
             // Sengaja disabled: tidak ada sistem extension di v0.1.
             VStack(spacing: 1) {
                 Image(systemName: "square.stack.3d.up")
@@ -66,7 +66,7 @@ struct ActivityBar: View {
                     .foregroundColor(Color(white: 0.35))
             }
             .frame(width: 48, height: 48)
-            .help("Extensions — Coming Soon (v0.3)")
+            .help("Extensions — Coming Soon (roadmap berikutnya)")
             .disabled(true)
 
             Spacer()

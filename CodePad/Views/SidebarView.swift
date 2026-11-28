@@ -49,9 +49,7 @@ struct SidebarView: View {
             case .explorer:
                 explorerBody
             case .search:
-                placeholder(icon: "magnifyingglass",
-                            title: "Search belum tersedia di v0.1",
-                            body: "Pencarian lintas file masuk roadmap v0.2. Untuk sekarang, gunakan Cmd+P untuk lompat ke file.")
+                SearchPanelView()
             case .sourceControl:
                 placeholder(icon: "arrow.triangle.branch",
                             title: "Source Control belum tersedia di v0.1",
@@ -150,6 +148,236 @@ struct SidebarView: View {
             Text(body).font(.system(size: 12)).foregroundColor(Color(white: 0.6))
         }
         .padding(16)
+    }
+}
+
+/// Code Search panel (v0.3) — VS Code style: field Search + Replace,
+/// toggle Aa (case sensitive) / ab (whole word) / .* (regex), hasil
+/// dikelompokkan per file, tap hasil = buka file + lompat ke barisnya.
+private struct SearchPanelView: View {
+    @EnvironmentObject private var fileStore: FileStore
+    @State private var query = ""
+    @State private var replacement = ""
+    @State private var caseSensitive = false
+    @State private var wholeWord = false
+    @State private var useRegex = false
+    @State private var results: [SearchService.FileResults] = []
+    @State private var isSearching = false
+    @State private var hasSearched = false
+    @State private var message: String?
+    @State private var isError = false
+
+    private var options: SearchService.Options {
+        SearchService.Options(caseSensitive: caseSensitive, wholeWord: wholeWord, useRegex: useRegex)
+    }
+    private var totalMatches: Int { results.reduce(0) { $0 + $1.matches.count } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Search field + toggles
+            HStack(spacing: 4) {
+                TextField("Search", text: $query, onCommit: runSearch)
+                    .font(.system(size: 13))
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled(true)
+                    .textInputAutocapitalization(.never)
+                    .disabled(isSearching)
+                toggleButton(label: "Aa", active: caseSensitive) { caseSensitive.toggle() }
+                    .help("Case sensitive")
+                toggleButton(label: "ab", active: wholeWord) { wholeWord.toggle() }
+                    .help("Whole word")
+                toggleButton(label: ".*", active: useRegex) { useRegex.toggle() }
+                    .help("Regex")
+            }
+            .padding(.horizontal, 10).padding(.top, 10)
+
+            // Replace field + Replace All
+            HStack(spacing: 4) {
+                TextField("Replace", text: $replacement)
+                    .font(.system(size: 13))
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled(true)
+                    .textInputAutocapitalization(.never)
+                Button("Replace All") { replaceAll() }
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 8).padding(.vertical, 5)
+                    .background(Color(hex: 0x0E639C))
+                    .cornerRadius(6)
+                    .buttonStyle(.plain)
+                    .disabled(results.isEmpty || isSearching)
+                    .help("Ganti semua match di semua file")
+            }
+            .padding(.horizontal, 10).padding(.top, 6)
+
+            if let msg = message {
+                Text(msg)
+                    .font(.system(size: 11))
+                    .foregroundColor(isError ? .red : Color(white: 0.6))
+                    .padding(.horizontal, 12).padding(.top, 8)
+            }
+
+            Divider().background(Color(white: 0.2)).padding(.top, 8)
+
+            if isSearching {
+                HStack {
+                    ProgressView().scaleEffect(0.8)
+                    Text("Mencari…").font(.system(size: 12)).foregroundColor(Color(white: 0.6))
+                }
+                .padding(12)
+            } else if hasSearched && results.isEmpty {
+                Text("Tidak ada hasil untuk \"\(query)\".")
+                    .font(.system(size: 12)).foregroundColor(Color(white: 0.55)).padding(12)
+            }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(results) { group in
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "doc.text").font(.system(size: 11)).foregroundColor(.blue)
+                                Text(group.fileName)
+                                    .font(.system(size: 12, weight: .semibold)).foregroundColor(.white)
+                                Text("\(group.matches.count)")
+                                    .font(.system(size: 11)).foregroundColor(Color(white: 0.55))
+                                Spacer()
+                            }
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            Text(group.relativePath)
+                                .font(.system(size: 10)).foregroundColor(Color(white: 0.45))
+                                .padding(.horizontal, 10).padding(.bottom, 2)
+                            ForEach(group.matches) { match in
+                                HStack(spacing: 6) {
+                                    Button {
+                                        openResult(match)
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            Text("\(match.line)")
+                                                .font(.system(size: 11, weight: .semibold))
+                                                .foregroundColor(.blue)
+                                                .frame(width: 28, alignment: .trailing)
+                                            Text(match.lineText.isEmpty ? "(baris kosong)" : match.lineText)
+                                                .font(.system(size: 12))
+                                                .foregroundColor(.white)
+                                                .lineLimit(1)
+                                        }
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    Spacer()
+                                    Button("Replace") { replaceOne(match) }
+                                        .font(.system(size: 10))
+                                        .foregroundColor(.blue)
+                                        .buttonStyle(.plain)
+                                        .help("Ganti match ini saja")
+                                }
+                                .padding(.horizontal, 10).padding(.vertical, 3)
+                            }
+                        }
+                        Divider().background(Color(white: 0.15))
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    private func toggleButton(label: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 11, weight: active ? .bold : .regular))
+                .foregroundColor(active ? .white : Color(white: 0.6))
+                .padding(.horizontal, 6).padding(.vertical, 4)
+                .background(active ? Color(hex: 0x0E639C) : Color(hex: 0x3A3A3A))
+                .cornerRadius(4)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func runSearch() {
+        let q = query
+        let opts = options
+        let root = fileStore.rootURL
+        guard !q.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            message = "Ketik dulu kata yang dicari."; isError = true; return
+        }
+        isSearching = true
+        message = nil
+        Task.detached(priority: .userInitiated) {
+            do {
+                let found = try SearchService.search(root: root, query: q, options: opts)
+                await MainActor.run {
+                    self.results = found
+                    self.hasSearched = true
+                    self.isSearching = false
+                    let total = found.reduce(0) { $0 + $1.matches.count }
+                    if total >= SearchService.maxMatches {
+                        self.message = "\(total) match (dibatasi \(SearchService.maxMatches) pertama)."
+                        self.isError = false
+                    } else {
+                        self.message = total == 0 ? nil : "\(total) match di \(found.count) file."
+                        self.isError = false
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    self.results = []
+                    self.hasSearched = true
+                    self.isSearching = false
+                    self.message = error.localizedDescription
+                    self.isError = true
+                }
+            }
+        }
+    }
+
+    private func openResult(_ match: SearchService.Match) {
+        let item = FileItem(url: match.fileURL, name: match.fileName,
+                            isDirectory: false, children: nil)
+        fileStore.openFileAtLine(item, line: match.line)
+    }
+
+    private func replaceOne(_ match: SearchService.Match) {
+        guard SearchService.replace(match: match, with: replacement) else {
+            message = "Gagal mengganti di \(match.fileName)."; isError = true; return
+        }
+        fileStore.reloadTabContent(for: match.fileURL)
+        fileStore.refresh()
+        message = "1 match diganti di \(match.fileName)."
+        isError = false
+        runSearch()
+    }
+
+    private func replaceAll() {
+        let q = query
+        let rep = replacement
+        let opts = options
+        let root = fileStore.rootURL
+        Task.detached(priority: .userInitiated) {
+            do {
+                let outcome = try SearchService.replaceAll(root: root, query: q, replacement: rep, options: opts)
+                await MainActor.run {
+                    if outcome.replacements == 0 {
+                        self.message = "Tidak ada yang diganti."
+                        self.isError = false
+                    } else {
+                        self.message = "\(outcome.replacements) penggantian di \(outcome.filesChanged) file."
+                        self.isError = false
+                    }
+                    // Muat ulang tab yang terbuka supaya isinya sinkron.
+                    for group in self.results {
+                        self.fileStore.reloadTabContent(for: group.fileURL)
+                    }
+                    self.fileStore.refresh()
+                    self.runSearch()
+                }
+            } catch {
+                await MainActor.run {
+                    self.message = error.localizedDescription
+                    self.isError = true
+                }
+            }
+        }
     }
 }
 

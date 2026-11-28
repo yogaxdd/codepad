@@ -2,8 +2,11 @@ import SwiftUI
 
 /// AI Agent panel (right side, toggle via sparkles icon).
 /// Talks to 9router via its OpenAI-compatible /v1/chat/completions endpoint.
-/// v0.1: NON-STREAMING only. "Apply ke editor" inserts the last assistant
-/// reply into Monaco at the cursor (via NotificationCenter -> ContentView).
+/// v0.3 redesign ala Antigravity: chat di atas, empty state sapaan,
+/// input bar di BAWAH dengan tombol + dan tombol kirim, model picker
+/// (hanya 6 model GPT) di bawah input. v0.1–v0.2: NON-STREAMING only.
+/// "Apply ke editor" inserts the last assistant reply into Monaco at the
+/// cursor (via NotificationCenter -> ContentView).
 struct ChatEntry: Identifiable {
     let id = UUID()
     let role: String // "user" | "assistant" | "system"
@@ -19,6 +22,8 @@ struct AIAgentPanel: View {
     @State private var errorText: String?
     @State private var showSettings = false
 
+    private let suggestions = ["Jelaskan file ini", "Cari bug di file ini", "Buatkan fungsi sorting"]
+
     var body: some View {
         VStack(spacing: 0) {
             // Header
@@ -26,10 +31,10 @@ struct AIAgentPanel: View {
                 Image(systemName: "sparkles").foregroundColor(.yellow)
                 Text("AI AGENT").font(.system(size: 11)).foregroundColor(Color(white: 0.75)).tracking(0.5)
                 Spacer()
-                Button { Task { await loadModels() } } label: {
+                Button { Task { await verifyConnection() } } label: {
                     Image(systemName: "arrow.clockwise").font(.system(size: 12))
                 }
-                .buttonStyle(.plain).foregroundColor(Color(white: 0.7)).help("Muat ulang daftar model")
+                .buttonStyle(.plain).foregroundColor(Color(white: 0.7)).help("Verifikasi koneksi 9router")
                 Button { showSettings = true } label: {
                     Image(systemName: "gearshape").font(.system(size: 12))
                 }
@@ -38,26 +43,9 @@ struct AIAgentPanel: View {
             .padding(.horizontal, 12).padding(.vertical, 10)
             Divider().background(Color(white: 0.2))
 
-            // Model picker
-            HStack(spacing: 6) {
-                Text("Model:").font(.system(size: 11)).foregroundColor(Color(white: 0.6))
-                if aiSettings.availableModels.isEmpty {
-                    TextField("ketik nama model…", text: $aiSettings.model)
-                        .font(.system(size: 12)).textFieldStyle(.roundedBorder)
-                } else {
-                    Picker("", selection: $aiSettings.model) {
-                        ForEach(aiSettings.availableModels, id: \.self) { m in
-                            Text(m).tag(m)
-                        }
-                    }
-                    .pickerStyle(.menu).font(.system(size: 12))
-                }
-            }
-            .padding(.horizontal, 12).padding(.vertical, 8)
-
             Toggle("Sertakan file aktif sebagai konteks", isOn: $aiSettings.includeActiveFile)
                 .font(.system(size: 11)).foregroundColor(Color(white: 0.7))
-                .padding(.horizontal, 12).padding(.bottom, 8)
+                .padding(.horizontal, 12).padding(.vertical, 8)
 
             if !aiSettings.isConfigured {
                 Text("Belum dikonfigurasi: isi Base URL 9router (IP Tailscale laptop, contoh http://100.64.0.5:20128/v1) + API Key di Settings.")
@@ -67,37 +55,63 @@ struct AIAgentPanel: View {
 
             Divider().background(Color(white: 0.2))
 
-            // Messages
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    if messages.isEmpty {
-                        Text("Tanya apa saja soal kode kamu.\nContoh: “jelaskan file ini”, “buatkan fungsi sorting”, “cari bug di file ini”.")
-                            .font(.system(size: 12)).foregroundColor(Color(white: 0.55))
-                            .padding(.top, 8)
-                    }
-                    ForEach(messages) { m in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(m.role == "user" ? "Kamu" : "AI")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(m.role == "user" ? .blue : .yellow)
-                            Text(m.text)
-                                .font(.system(size: 13))
-                                .foregroundColor(.white)
-                                .textSelection(.enabled)
+            // Messages / empty state (Antigravity style)
+            if messages.isEmpty {
+                VStack(spacing: 16) {
+                    Spacer()
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 36)).foregroundColor(Color(white: 0.25))
+                    Text("Welcome back, Yoga. Where should we pick up?")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.white)
+                        .multilineTextAlignment(.center)
+                    VStack(spacing: 8) {
+                        ForEach(suggestions, id: \.self) { s in
+                            Button {
+                                input = s
+                                send()
+                            } label: {
+                                Text(s)
+                                    .font(.system(size: 12))
+                                    .foregroundColor(Color(white: 0.8))
+                                    .padding(.horizontal, 12).padding(.vertical, 7)
+                                    .background(Color(hex: 0x2D2D2D))
+                                    .cornerRadius(16)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isLoading)
                         }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(m.role == "user" ? Color(hex: 0x2D2D2D) : Color(hex: 0x252526))
-                        .cornerRadius(8)
                     }
-                    if isLoading {
-                        ProgressView().padding(.top, 4)
-                    }
-                    if let err = errorText {
-                        Text(err).font(.system(size: 12)).foregroundColor(.red).padding(.top, 4)
-                    }
+                    Spacer()
                 }
-                .padding(12)
+                .padding(.horizontal, 16)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(messages) { m in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(m.role == "user" ? "Kamu" : "AI")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(m.role == "user" ? .blue : .yellow)
+                                Text(m.text)
+                                    .font(.system(size: 13))
+                                    .foregroundColor(.white)
+                                    .textSelection(.enabled)
+                            }
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(m.role == "user" ? Color(hex: 0x2D2D2D) : Color(hex: 0x252526))
+                            .cornerRadius(8)
+                        }
+                        if isLoading {
+                            ProgressView().padding(.top, 4)
+                        }
+                        if let err = errorText {
+                            Text(err).font(.system(size: 12)).foregroundColor(.red).padding(.top, 4)
+                        }
+                    }
+                    .padding(12)
+                }
             }
 
             // Last-assistant actions
@@ -120,38 +134,92 @@ struct AIAgentPanel: View {
                 Divider().background(Color(white: 0.2))
             }
 
-            // Input
-            HStack(spacing: 8) {
-                TextField("Tanya AI… (Enter untuk kirim)", text: $input, onCommit: send)
-                    .font(.system(size: 13))
-                    .textFieldStyle(.roundedBorder)
-                    .disabled(isLoading)
-                Button(action: send) {
-                    Image(systemName: "paperplane.fill").font(.system(size: 14))
+            // Composer (Antigravity style): input bar di bawah.
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    // Tombol + : sisipkan "@" ke input (mention belum
+                    // fungsional di v0.3 — hanya placeholder, sesuai spek).
+                    Button { input += "@" } label: {
+                        Image(systemName: "plus").font(.system(size: 14, weight: .semibold))
+                    }
+                    .buttonStyle(.plain).foregroundColor(Color(white: 0.7))
+                    .help("Mention (@) — belum fungsional di v0.3")
+                    TextField("Ask anything, @ to mention, / for actions", text: $input, onCommit: send)
+                        .font(.system(size: 13))
+                        .autocorrectionDisabled(true)
+                        .textInputAutocapitalization(.never)
+                        .disabled(isLoading)
+                    Button(action: send) {
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 28, height: 28)
+                            .background(Color.blue)
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isLoading)
                 }
-                .buttonStyle(.plain).foregroundColor(.blue)
-                .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isLoading)
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .background(Color(hex: 0x2D2D2D))
+                .cornerRadius(16)
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(white: 0.2), lineWidth: 1))
+
+                // Model picker: nama ramah model terpilih, tap → menu 6 model GPT.
+                HStack(spacing: 4) {
+                    Menu {
+                        ForEach(AISettings.gptModels) { m in
+                            Button {
+                                aiSettings.model = m.id
+                            } label: {
+                                Label {
+                                    Text(m.displayName)
+                                } icon: {
+                                    if m.id == aiSettings.model {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(aiSettings.selectedModel.displayName)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.white)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 10))
+                                .foregroundColor(Color(white: 0.6))
+                        }
+                        .padding(.horizontal, 8).padding(.vertical, 5)
+                        .background(Color(hex: 0x2D2D2D))
+                        .cornerRadius(8)
+                    }
+                    .buttonStyle(.plain)
+                    Spacer()
+                    Text(aiSettings.model)
+                        .font(.system(size: 10))
+                        .foregroundColor(Color(white: 0.45))
+                        .lineLimit(1)
+                }
             }
             .padding(10)
         }
         .frame(width: 320)
         .background(Color(hex: 0x252526))
         .sheet(isPresented: $showSettings) { SettingsView().environmentObject(aiSettings) }
-        .task { await loadModels() }
     }
 
-    private func loadModels() async {
+    /// Verifikasi koneksi saja (GET /v1/models). Hasilnya disimpan sebagai
+    /// info di availableModels — picker TIDAK mengikuti hasil fetch ini.
+    private func verifyConnection() async {
         guard aiSettings.isConfigured else { return }
         do {
             let models = try await NineRouterService.fetchModels(settings: aiSettings)
             await MainActor.run {
                 aiSettings.availableModels = models
-                if aiSettings.model.isEmpty, let first = models.first {
-                    aiSettings.model = first
-                }
+                errorText = nil
             }
         } catch {
-            // Non-fatal: user can still type a model name manually.
             await MainActor.run { errorText = "Gagal memuat model: \(error.localizedDescription)" }
         }
     }
@@ -160,7 +228,7 @@ struct AIAgentPanel: View {
         let prompt = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty, !isLoading else { return }
         guard !aiSettings.model.isEmpty else {
-            errorText = "Isi dulu nama model di atas (atau muat daftar model dari 9router)."
+            errorText = "Pilih dulu model di bawah."
             return
         }
         input = ""

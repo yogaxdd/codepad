@@ -67,6 +67,14 @@
   window.getEditorValue = function () {
     return editor ? editor.getModel().getValue() : pendingValue;
   };
+  // Code Search jump-to-line (v0.3): scroll baris ke tengah + pindah cursor.
+  window.revealLine = function (line) {
+    if (!editor) return;
+    line = Math.max(1, line | 0);
+    editor.revealLineInCenter(line);
+    editor.setPosition({ lineNumber: line, column: 1 });
+    editor.focus();
+  };
 
   require.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs' } });
   require(['vs/editor/editor.main'], function () {

@@ -40,7 +40,9 @@ struct EditorView: View {
                         guard var t = fileStore.activeTab else { return }
                         t.cursorLine = line; t.cursorColumn = col
                         fileStore.activeTab = t
-                    }
+                    },
+                    revealLine: fileStore.pendingJumpLine,
+                    onRevealConsumed: { fileStore.pendingJumpLine = nil }
                 )
                 .background(Color(hex: 0x1E1E1E))
             } else {
@@ -48,7 +50,7 @@ struct EditorView: View {
                 VStack(spacing: 12) {
                     Image(systemName: "doc.text")
                         .font(.system(size: 48)).foregroundColor(Color(white: 0.3))
-                    Text("CodePad v0.1").font(.system(size: 20, weight: .semibold)).foregroundColor(.white)
+                    Text("CodePad v0.3").font(.system(size: 20, weight: .semibold)).foregroundColor(.white)
                     Text("Buka file dari Explorer, atau tekan Cmd+P untuk mencari file.")
                         .font(.system(size: 13)).foregroundColor(Color(white: 0.6))
                     Text("AI Agent: ikon sparkles di kiri • Settings: Cmd+,")
@@ -71,7 +73,14 @@ private struct EditorTabView: View {
             Image(systemName: tab.file.iconName).font(.system(size: 11)).foregroundColor(.blue)
             Text(tab.title).font(.system(size: 12)).foregroundColor(.white).lineLimit(1)
             if tab.isDirty {
-                Circle().fill(Color.white).frame(width: 8, height: 8)
+                // Dot 10pt ala VS Code — BISA DI-TAP untuk menyimpan file ini.
+                // Kalau tab ditutup lewat X, closeTab() menyimpan dulu.
+                Button { fileStore.saveTab(tab) } label: {
+                    Circle().fill(Color.white).frame(width: 10, height: 10)
+                }
+                .buttonStyle(.plain)
+                .frame(width: 16, height: 16)
+                .help("Belum tersimpan — tap untuk menyimpan \(tab.title)")
             } else {
                 Button { fileStore.closeTab(tab) } label: {
                     Image(systemName: "xmark").font(.system(size: 9)).foregroundColor(Color(white: 0.6))

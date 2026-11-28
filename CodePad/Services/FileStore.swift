@@ -16,6 +16,16 @@ final class FileStore: ObservableObject {
     @Published var openTabs: [EditorTab] = []
     @Published var activeTabID: UUID?
     @Published var lastError: String?
+    /// Baris yang harus di-reveal di Monaco setelah file dibuka dari
+    /// Code Search (v0.3). Dikonsumsi sekali oleh EditorView/MonacoWebView.
+    @Published var pendingJumpLine: Int?
+    /// Auto-save (v0.3): ON default. Ketikan berhenti 1 detik → tab
+    /// aktif tersimpan otomatis, dot dirty hilang. Bisa dimatikan di Settings.
+    @Published var autoSaveEnabled: Bool {
+        didSet { UserDefaults.standard.set(autoSaveEnabled, forKey: Self.autoSaveKey) }
+    }
+    private static let autoSaveKey = "codepad.autoSave"
+    private var autoSaveWorkItem: DispatchWorkItem?
     /// Root aktif — bisa Documents (sandbox) atau folder eksternal.
     @Published var rootURL: URL
     /// Nama folder aktif, ditampilkan di header Explorer.
@@ -40,6 +50,13 @@ final class FileStore: ObservableObject {
     }
 
     init() {
+        // Auto-save default ON: UserDefaults.bool return false kalau key
+        // belum pernah diset, jadi "belum ada key" = true.
+        if UserDefaults.standard.object(forKey: Self.autoSaveKey) == nil {
+            self.autoSaveEnabled = true
+        } else {
+            self.autoSaveEnabled = UserDefaults.standard.bool(forKey: Self.autoSaveKey)
+        }
         self.rootURL = Self.documentsURL
         // Coba pulihkan folder yang terakhir dibuka (bookmark).
         // Kalau gagal / tidak ada bookmark → fallback ke Documents.
@@ -53,6 +70,7 @@ final class FileStore: ObservableObject {
     }
 
     deinit {
+        autoSaveWorkItem?.cancel()
         scopedFolderURL?.stopAccessingSecurityScopedResource()
     }
 
@@ -265,21 +283,47 @@ final class FileStore: ObservableObject {
         }
     }
 
-    func saveActiveTab() {
-        guard var tab = activeTab else { return }
+    /// Simpan satu tab (dipakai Cmd+S, tap dot dirty, auto-save, close tab).
+    func saveTab(_ tab: EditorTab) {
+        guard var current = openTabs.first(where: { $0.id == tab.id }) else { return }
         do {
             // Menulis langsung ke file asli di folder yang dibuka
             // (Documents atau folder eksternal) — bukan copy.
-            try tab.content.write(to: tab.file.url, atomically: true, encoding: .utf8)
-            tab.isDirty = false
-            activeTab = tab
+            try current.content.write(to: current.file.url, atomically: true, encoding: .utf8)
+            current.isDirty = false
+            if let idx = openTabs.firstIndex(where: { $0.id == tab.id }) {
+                openTabs[idx] = current
+            }
         } catch {
-            lastError = "Gagal menyimpan \(tab.file.name): \(error.localizedDescription)"
+            lastError = "Gagal menyimpan \(current.file.name): \(error.localizedDescription)"
         }
+    }
+
+    func saveActiveTab() {
+        guard let tab = activeTab else { return }
+        saveTab(tab)
     }
 
     /// Cmd+S handler — called from ContentView keyboard shortcut.
     func saveActiveTabCommand() { saveActiveTab() }
+
+    /// Auto-save (v0.3): jadwalkan save 1 detik setelah ketikan terakhir.
+    /// Ketikan baru membatalkan jadwal lama — file hanya tersimpan saat
+    /// pengguna berhenti mengetik. Tidak jalan kalau auto-save dimatikan.
+    func scheduleAutoSave(for tabID: UUID) {
+        autoSaveWorkItem?.cancel()
+        guard autoSaveEnabled else { return }
+        let item = DispatchWorkItem { [weak self] in
+            self?.saveTabByID(tabID)
+        }
+        autoSaveWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: item)
+    }
+
+    private func saveTabByID(_ id: UUID) {
+        guard let tab = openTabs.first(where: { $0.id == id }), tab.isDirty else { return }
+        saveTab(tab)
+    }
 
     func updateActiveTabContent(_ text: String) {
         guard var tab = activeTab else { return }
@@ -287,10 +331,39 @@ final class FileStore: ObservableObject {
             tab.content = text
             tab.isDirty = true
             activeTab = tab
+            scheduleAutoSave(for: tab.id)
+        }
+    }
+
+    /// Buka file lalu lompat ke baris tertentu (dipakai Code Search v0.3).
+    /// Baris disimpan di pendingJumpLine, dikonsumsi MonacoWebView sekali.
+    func openFileAtLine(_ item: FileItem, line: Int) {
+        openFile(item)
+        pendingJumpLine = max(1, line)
+        if var tab = activeTab {
+            tab.cursorLine = max(1, line)
+            tab.cursorColumn = 1
+            activeTab = tab
+        }
+    }
+
+    /// Muat ulang konten tab dari disk (dipakai setelah Replace di Search).
+    /// Tab jadi bersih (tidak dirty) karena isinya sama dengan file di disk.
+    func reloadTabContent(for url: URL) {
+        guard var tab = openTabs.first(where: { $0.file.url == url }) else { return }
+        guard let content = try? String(contentsOf: url, encoding: .utf8) else { return }
+        tab.content = content
+        tab.isDirty = false
+        if let idx = openTabs.firstIndex(where: { $0.id == tab.id }) {
+            openTabs[idx] = tab
         }
     }
 
     func closeTab(_ tab: EditorTab) {
+        // Jangan buang ketikan: simpan dulu (best-effort) sebelum menutup.
+        // Kalau auto-save sudah jalan, tab biasanya sudah bersih di sini.
+        if tab.isDirty { saveTab(tab) }
+        autoSaveWorkItem?.cancel()
         openTabs.removeAll { $0.id == tab.id }
         if activeTabID == tab.id { activeTabID = openTabs.last?.id }
     }
@@ -356,12 +429,15 @@ final class FileStore: ObservableObject {
             ("README.md", """
             # CodePad — Sample Project
 
-            Selamat datang di CodePad v0.2 — clone tampilan VS Code untuk iPad.
+            Selamat datang di CodePad v0.3 — clone tampilan VS Code untuk iPad.
 
             - Explorer di kiri, editor Monaco di tengah, AI Agent di kanan.
-            - Buka `main.swift` atau `app.js`, edit, lalu Cmd+S untuk menyimpan.
+            - Buka `main.swift` atau `app.js`, edit — Auto-save ON (1 detik
+              setelah berhenti mengetik), atau Cmd+S / tap dot di tab.
             - **Open Folder…** di header Explorer untuk membuka folder proyek
               dari Files (iCloud, On My iPad, Working Copy, USB).
+            - **Code Search** di Activity Bar (ikon kaca pembesar): cari +
+              replace lintas file, lengkap dengan Aa / whole word / regex.
             - Atur 9router di panel AI (ikon sparkles) atau Settings (Cmd+,).
             - Terminal masih Coming Soon — butuh server/laptop.
             """),

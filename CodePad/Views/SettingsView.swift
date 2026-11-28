@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Settings sheet (Cmd+,). v0.1 scope: 9router connection only.
-/// No extension settings — Extensions are v0.3.
+/// Settings sheet (Cmd+,). v0.3: 9router + Editor (Auto-save).
+/// No extension settings — Extensions roadmap berikutnya.
 struct SettingsView: View {
     @EnvironmentObject private var aiSettings: AISettings
+    @EnvironmentObject private var fileStore: FileStore
     @Environment(\.dismiss) private var dismiss
     @State private var testResult: String?
     @State private var isTesting = false
@@ -11,6 +12,11 @@ struct SettingsView: View {
     var body: some View {
         NavigationView {
             Form {
+                Section(header: Text("Editor")) {
+                    Toggle("Auto-save", isOn: $fileStore.autoSaveEnabled)
+                    Text("ON: file tersimpan otomatis 1 detik setelah berhenti mengetik. OFF: simpan manual lewat Cmd+S atau tap dot di tab.")
+                        .font(.system(size: 12)).foregroundColor(.secondary)
+                }
                 Section(header: Text("AI Agent — 9router")) {
                     Text("9router jalan di laptop kamu (bukan di iPad). Isi IP Tailscale laptop di Base URL. API Key dibuat di dashboard 9router (Endpoint & Key).")
                         .font(.system(size: 12)).foregroundColor(.secondary)
@@ -21,9 +27,14 @@ struct SettingsView: View {
                     SecureField("API Key 9router", text: $aiSettings.apiKey)
                         .autocorrectionDisabled(true)
                         .textInputAutocapitalization(.never)
-                    TextField("Model", text: $aiSettings.model)
-                        .autocorrectionDisabled(true)
-                        .textInputAutocapitalization(.never)
+                    Picker("Model", selection: $aiSettings.model) {
+                        ForEach(AISettings.gptModels) { m in
+                            Text(m.displayName).tag(m.id)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    Text("Model yang dikirim ke 9router: \(aiSettings.model)")
+                        .font(.system(size: 12)).foregroundColor(.secondary)
                     Toggle("Sertakan file aktif sebagai konteks", isOn: $aiSettings.includeActiveFile)
                     Button(isTesting ? "Mengetes…" : "Tes koneksi (GET /v1/models)") {
                         Task { await testConnection() }
@@ -38,11 +49,11 @@ struct SettingsView: View {
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
                 Section(header: Text("Extensions")) {
-                    Text("Extensions — Coming Soon (v0.3). Tidak ada sistem extension di v0.1.")
+                    Text("Extensions — Coming Soon (roadmap berikutnya). Tidak ada sistem extension di v0.3.")
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
                 Section(header: Text("Tentang")) {
-                    Text("CodePad v0.2.0 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v0.2: Open Folder — buka folder proyek dari Files, edit/save langsung ke file asli. Bukan port literal codebase VS Code: extension host, debug, dan LSP penuh belum ada.")
+                    Text("CodePad v0.3.0 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v0.3: Auto-save + dot save di tab, panel AI ala Antigravity (6 model GPT), Code Search + Replace. Bukan port literal codebase VS Code: extension host, debug, dan LSP penuh belum ada.")
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
             }

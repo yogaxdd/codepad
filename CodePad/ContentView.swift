@@ -66,6 +66,8 @@ struct ContentView: View {
             tab.content += (tab.content.isEmpty ? "" : "\n") + text
             tab.isDirty = true
             fileStore.activeTab = tab
+            // v0.3: Apply AI juga memicu auto-save (kalau aktif).
+            fileStore.scheduleAutoSave(for: tab.id)
         }
         .onAppear {
             // First launch: open the sample README so the editor is not empty.
