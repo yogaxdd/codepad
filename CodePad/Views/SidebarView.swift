@@ -9,6 +9,7 @@ struct SidebarView: View {
     @Binding var selected: ActivityItem
     @State private var showingNewFileAlert = false
     @State private var showingNewFolderAlert = false
+    @State private var showingDocumentPicker = false
     @State private var newName = ""
     @State private var expandedFolders: Set<UUID> = []
     @State private var searchText = ""
@@ -23,6 +24,12 @@ struct SidebarView: View {
                     .tracking(0.5)
                 Spacer()
                 if selected == .explorer {
+                    // Open Folder… — ikon "folder" polos (beda dari
+                    // folder.badge.plus yang dipakai buat folder baru).
+                    Button { showingDocumentPicker = true } label: {
+                        Image(systemName: "folder").font(.system(size: 13))
+                    }
+                    .help("Open Folder… — buka folder proyek dari Files")
                     Button { newName = ""; showingNewFileAlert = true } label: {
                         Image(systemName: "doc.badge.plus").font(.system(size: 13))
                     }
@@ -48,7 +55,7 @@ struct SidebarView: View {
             case .sourceControl:
                 placeholder(icon: "arrow.triangle.branch",
                             title: "Source Control belum tersedia di v0.1",
-                            body: "Git belum di v0.1. File tetap tersimpan lokal di Documents.")
+                            body: "Git belum di v0.1. File tetap tersimpan di folder yang sedang dibuka.")
             case .ai:
                 Text("Buka panel AI lewat ikon sparkles di Activity Bar.")
                     .font(.system(size: 12))
@@ -68,22 +75,66 @@ struct SidebarView: View {
             Button("Buat") { if !newName.isEmpty { fileStore.createFolder(named: newName) } }
             Button("Batal", role: .cancel) {}
         }
+        .sheet(isPresented: $showingDocumentPicker) {
+            DocumentPicker()
+                .environmentObject(fileStore)
+        }
     }
 
     private var explorerBody: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(filteredItems) { item in
-                    ExplorerRow(item: item, depth: 0, expanded: $expandedFolders)
-                }
-                if filteredItems.isEmpty {
-                    Text("Tidak ada file.")
-                        .font(.system(size: 12))
-                        .foregroundColor(Color(white: 0.55))
-                        .padding()
+        VStack(alignment: .leading, spacing: 0) {
+            // Banner folder aktif (v0.2) + tombol kembali ke Documents.
+            HStack(spacing: 6) {
+                Image(systemName: fileStore.isExternalFolder ? "folder.fill" : "internaldrive.fill")
+                    .font(.system(size: 12))
+                    .foregroundColor(fileStore.isExternalFolder ? .yellow : Color(white: 0.7))
+                Text(fileStore.rootName)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                Spacer()
+                if fileStore.isExternalFolder {
+                    Button("Close Folder") { fileStore.closeFolder() }
+                        .font(.system(size: 11))
+                        .foregroundColor(.blue)
+                        .buttonStyle(.plain)
+                        .help("Tutup folder, kembali ke Documents")
                 }
             }
-            .padding(.vertical, 4)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            Divider().background(Color(white: 0.2))
+
+            if !fileStore.isExternalFolder {
+                Text("Buka folder proyek dari Files (iCloud, On My iPad, Working Copy, USB) lewat tombol Open Folder… di atas.")
+                    .font(.system(size: 11))
+                    .foregroundColor(Color(white: 0.55))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                Divider().background(Color(white: 0.2))
+            }
+            if let err = fileStore.lastError {
+                Text(err)
+                    .font(.system(size: 11))
+                    .foregroundColor(.red)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+            }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(filteredItems) { item in
+                        ExplorerRow(item: item, depth: 0, expanded: $expandedFolders)
+                    }
+                    if filteredItems.isEmpty {
+                        Text("Tidak ada file.")
+                            .font(.system(size: 12))
+                            .foregroundColor(Color(white: 0.55))
+                            .padding()
+                    }
+                }
+                .padding(.vertical, 4)
+            }
         }
     }
 

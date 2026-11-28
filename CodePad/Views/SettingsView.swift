@@ -34,7 +34,7 @@ struct SettingsView: View {
                     }
                 }
                 Section(header: Text("Terminal")) {
-                    Text("Terminal — Coming Soon (v0.2).")
+                    Text("Terminal — Coming Soon (roadmap berikutnya).")
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
                 Section(header: Text("Extensions")) {
@@ -42,7 +42,7 @@ struct SettingsView: View {
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
                 Section(header: Text("Tentang")) {
-                    Text("CodePad v0.1.1 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v0.1.1: izinkan HTTP ke 9router (App Transport Security) + paksa fullscreen. Bukan port literal codebase VS Code: extension host, debug, dan LSP penuh belum ada.")
+                    Text("CodePad v0.2.0 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v0.2: Open Folder — buka folder proyek dari Files, edit/save langsung ke file asli. Bukan port literal codebase VS Code: extension host, debug, dan LSP penuh belum ada.")
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
             }

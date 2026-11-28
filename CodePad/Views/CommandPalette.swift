@@ -65,7 +65,7 @@ struct CommandPalette: View {
                         NotificationCenter.default.post(name: .openSettings, object: nil)
                         isPresented = false
                     }
-                    commandRow(title: "Toggle Terminal — Coming Soon (v0.2)") {
+                    commandRow(title: "Toggle Terminal — Coming Soon") {
                         NotificationCenter.default.post(name: .toggleTerminal, object: nil)
                         isPresented = false
                     }

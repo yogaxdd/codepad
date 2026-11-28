@@ -1,4 +1,4 @@
-# CodePad v0.1 — Clone Tampilan VS Code untuk iPad
+# CodePad v0.2 — Clone Tampilan VS Code untuk iPad
 
 **CodePad** adalah clone tampilan VS Code untuk iPad, ditulis dari nol di **SwiftUI + Monaco Editor**.
 Bukan port literal codebase VS Code — baca bagian "Jujur: apa yang di-port" di bawah sebelum berharap lebih.
@@ -12,6 +12,7 @@ Bukan port literal codebase VS Code — baca bagian "Jujur: apa yang di-port" di
 | UI mirip VS Code Dark+ | ✅ Activity Bar 48px (`#333333`), Sidebar 260px (`#252526`), background editor `#1E1E1E`, Status Bar biru `#007ACC` |
 | Monaco Editor (engine yang sama dipakai VS Code) | ✅ di `WKWebView`, tema `vs-dark`, minimap aktif, deteksi bahasa dari ekstensi file, bridge Swift ↔ JS (`getValue` / `setValue` / `insertText`, `contentChanged`, cursor Ln/Col) |
 | File Explorer lokal | ✅ baca/tulis folder **Documents** app via `FileManager`, tree folder, buka file ke tab, buat file/folder baru, hapus (long-press / context menu) |
+| **Open Folder (v0.2 — WAJIB)** | ✅ buka folder proyek apa pun dari **Files app** (`UIDocumentPicker`, `.folder`), akses security-scoped + bookmark tersimpan — edit/save **langsung ke file asli** di folder itu. Folder aktif tampil di header Explorer + tombol **Close Folder** kembali ke Documents |
 | Tabs + Save | ✅ tab editor dengan dot dirty, **Cmd+S** simpan, tutup tab |
 | Command Palette | ✅ **Cmd+P** — cari file + perintah (Save, Settings, Toggle Terminal) |
 | Status Bar | ✅ branch `main`, Ln/Col dari cursor Monaco, bahasa file aktif, UTF-8 |
@@ -39,8 +40,12 @@ Kenapa bukan port literal 1:1? Codebase VS Code = Electron + Node.js + 4+ proses
 iPad (CodePad.app, SwiftUI)
 ├── ActivityBar / Sidebar / EditorView / StatusBar   — tampilan VS Code Dark+
 ├── MonacoWebView (WKWebView + Resources/monaco.html) — editor, CDN jsdelivr
-├── FileStore (FileManager → Documents/)              — file lokal, sample
-│     README.md / main.swift / app.js (dibuat saat pertama jalan)
+├── FileStore (FileManager → root aktif)               — file lokal, sample
+│     di Documents saat pertama jalan (README.md / main.swift / app.js);
+│     root bisa diganti ke folder eksternal lewat Open Folder (v0.2),
+│     bookmark security-scoped di UserDefaults ("codepad.folderBookmark")
+├── DocumentPicker (UIDocumentPickerViewController)     — pilih folder
+│     dari Files app, formSheet (aman di iPad, tanpa popover anchor)
 ├── AIAgentPanel ──► NineRouterService ──► 9router di laptop
 │     POST {baseURL}/chat/completions  (OpenAI-compatible, non-streaming)
 │     GET  {baseURL}/models
@@ -50,7 +55,8 @@ iPad (CodePad.app, SwiftUI)
 File Swift: `CodePad/App/CodePadApp.swift` (entry + Cmd+S / Cmd+P / Cmd+,),
 `CodePad/ContentView.swift` (layout), `CodePad/Models/` (`FileItem`, `EditorTab`, `AISettings`),
 `CodePad/Services/` (`FileStore`, `NineRouterService`), `CodePad/Views/` (ActivityBar, SidebarView,
-EditorView, MonacoWebView, StatusBar, AIAgentPanel, CommandPalette, SettingsView, TerminalPanel).
+EditorView, MonacoWebView, StatusBar, AIAgentPanel, CommandPalette, SettingsView, TerminalPanel,
+`DocumentPicker` — Open Folder v0.2).
 
 ## Cara build & sideload
 
@@ -92,6 +98,25 @@ Di halaman run Actions yang sukses → **Artifacts → CodePad-unsigned-ipa** �
 - Maksimal **3 app** sideload aktif per Apple ID gratis.
 - Sertifikat bisa dicabut Apple sewaktu-waktu — kalau app tiba-tiba tidak bisa dibuka, install ulang dari AltStore.
 
+## Cara Open Folder (v0.2)
+
+1. Di CodePad, buka **Explorer** (ikon folder di Activity Bar kiri).
+2. Pencet tombol **Open Folder…** (ikon `folder` polos di header Explorer, di kiri tombol file/folder baru).
+3. Picker Files app terbuka — pilih folder proyekmu, lalu pencet **Open** / **Buka**.
+   Sumber yang bisa dipilih: **iCloud Drive, On My iPad, Working Copy, USB / drive eksternal**, atau folder di app Files lain yang terdaftar sebagai File Provider.
+4. Nama folder muncul di atas tree Explorer. Semua file di dalamnya bisa dibuka ke tab, diedit di Monaco, dan **Cmd+S langsung menyimpan ke file asli** di folder itu — bukan copy ke Documents.
+5. Buat file/folder baru dan hapus file juga jalan di folder yang sedang dibuka.
+6. **Close Folder** (di samping nama folder) untuk kembali ke Documents. Folder terakhir yang dibuka otomatis dipulihkan saat app di-restart (bookmark security-scoped).
+
+### Batasan Open Folder di iOS (penting, bukan bug)
+
+- **Folder harus dipilih manual dari Files app.** iOS tidak mengizinkan app membaca filesystem sembarangan seperti VS Code desktop — tidak ada akses ke `/`, folder sistem, atau folder app lain tanpa izin pengguna.
+- **Folder iCloud harus sudah ter-download.** Kalau file di iCloud cuma ada di cloud (ikon awan), buka dulu filenya di Files app sampai ter-download, baru buka di CodePad. File yang belum ter-download akan gagal dibaca (CodePad menampilkan error, tidak crash).
+- **Bookmark bisa hilang** setelah app dihapus / reinstall, setelah iOS mencabut izin, atau kalau folder sumbernya dihapus / USB dicabut. Kalau terjadi, buka ulang foldernya lewat Open Folder… — data di folder tidak hilang, yang hilang cuma izin aksesnya.
+- **Folder besar / sangat dalam:** tree Explorer dibatasi kedalaman 8 level dan 1000 item per folder supaya UI tidak freeze. File di luar batas itu tetap ada di disk — buka subfoldernya langsung.
+- **File biner / format tidak dikenal** (gambar, zip, dsb) bisa dibuka tapi isinya tidak bisa diedit sebagai teks — CodePad menampilkan tab kosong + pesan error, bukan crash.
+- Folder Documents app tetap terlihat di Files app (`UIFileSharingEnabled` + `LSSupportsOpeningDocumentsInPlace`), jadi file sample bisa diambil dari luar.
+
 ## Cara isi 9router
 
 9router jalan di **laptop** kamu, bukan di iPad. Pastikan laptop nyala dan 9router jalan (dashboard `http://localhost:20128`, API di port `20128`).
@@ -108,12 +133,13 @@ Di halaman run Actions yang sukses → **Artifacts → CodePad-unsigned-ipa** �
 - Monaco butuh internet (CDN jsdelivr) — offline, editor menampilkan pesan fallback.
 - AI non-streaming; jawaban besar butuh menunggu sampai selesai (timeout 120 detik).
 - "Apply ke editor" di v0.1 menempelkan jawaban AI di akhir file aktif (append), bukan insert persis di posisi cursor Monaco — insert-at-cursor via bridge sudah disiapkan di `monaco.html` (`insertTextAtCursor`) dan akan dipakai penuh setelah diuji di device.
-- File hanya di Documents app (sandbox). Belum ada akses Files eksternal / iCloud / Git.
+- File hanya di Documents app (sandbox) di v0.1 — **di v0.2 sudah bisa Open Folder eksternal**, lihat cara di atas. Git belum ada.
 - Belum dites di device fisik / runner — lihat "Yang belum diverifikasi" di bawah.
 
 ## Roadmap
 
-- **v0.2 — Terminal.** Terminal beneran (bukan palsu). Jalur yang dipertimbangkan: SSH ke laptop / code-server via Tailscale.
+- **v0.2 — Open Folder.** ✅ SELESAI di versi ini.
+- **Berikutnya — Terminal.** Terminal beneran (bukan palsu). Jalur yang dipertimbangkan: SSH ke laptop / code-server via Tailscale.
 - **v0.3 — Extensions.** Sistem extension CodePad sendiri (bukan extension host VS Code). Baru dirancang setelah Terminal stabil.
 - Setelah itu: Search lintas file, Git, Monaco offline/bundled, AI streaming.
 
@@ -121,4 +147,5 @@ Di halaman run Actions yang sukses → **Artifacts → CodePad-unsigned-ipa** �
 
 - ❌ **Build belum pernah jalan di GitHub Actions runner** — project dibuat manual (tanpa Mac/Xcode di sini), jadi klaim "build lolos" belum bisa dibuat sampai satu run Actions hijau. Kalau run pertama merah, baca log `xcodebuild` — kemungkinan besar soal `project.pbxproj` manual / scheme / versi Xcode runner.
 - ❌ **Belum dites di iPad fisik** — tampilan, Monaco di WKWebView, keyboard Cmd+S/Cmd+P, dan koneksi 9router via Tailscale baru bisa dipastikan setelah sideload.
-- ✅ Yang sudah dicek di sini: struktur file lengkap, `project.pbxproj` menyebut semua 16 file Swift, nama scheme (`CodePad`) konsisten antara `.pbxproj` ↔ `.xcscheme` ↔ workflow YAML, `monaco.html` ada dan tidak ada placeholder kosong, workflow YAML valid.
+- ✅ Yang sudah dicek di sini: struktur file lengkap, `project.pbxproj` menyebut semua 17 file Swift (termasuk `DocumentPicker.swift` baru di v0.2), nama scheme (`CodePad`) konsisten antara `.pbxproj` ↔ `.xcscheme` ↔ workflow YAML, `monaco.html` ada dan tidak ada placeholder kosong, workflow YAML valid, `Info.plist` valid (ATS + `UIRequiresFullScreen` dari v0.1.1 tidak diubah).
+- ❌ **v0.2 belum dites di iPad fisik / runner** — picker folder, bookmark restore setelah restart, dan save ke folder eksternal baru bisa dipastikan setelah sideload v0.2. Build GH Actions v0.2 juga belum jalan saat README ini ditulis.
