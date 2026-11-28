@@ -26,6 +26,7 @@ struct MonacoWebView: UIViewRepresentable {
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.backgroundColor = UIColor(red: 0x1E / 255, green: 0x1E / 255, blue: 0x1E / 255, alpha: 1)
         webView.isOpaque = false
+        context.coordinator.webView = webView
         if let url = Bundle.main.url(forResource: "monaco", withExtension: "html") {
             webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         }
@@ -37,6 +38,8 @@ struct MonacoWebView: UIViewRepresentable {
         // and the value actually differs (avoids clobbering typing).
         guard context.coordinator.isReady else { return }
         context.coordinator.syncIfNeeded(webView: webView, text: text, language: language)
+        // v1.0: terapkan EditorSettings (wrap/minimap/font/tema) kalau berubah.
+        context.coordinator.applyEditorOptions(webView: webView)
         // Code Search jump-to-line (v0.3): reveal sekali, lalu konsumsi.
         if let line = revealLine {
             context.coordinator.revealLine(webView: webView, line: line)
@@ -47,9 +50,24 @@ struct MonacoWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKScriptMessageHandler {
         var parent: MonacoWebView
         var isReady = false
+        /// Referensi lemah ke WKWebView — dipakai untuk menerapkan
+        /// EditorSettings tepat saat bridge "ready" (updateUIView belum
+        /// tentu terpanggil lagi setelah itu).
+        weak var webView: WKWebView?
         private var lastPushedText: String?
         private var lastLanguage: String?
         private var lastRevealedLine: Int?
+        /// Snapshot opsi editor terakhir yang dikirim ke JS; nil = belum
+        /// pernah dikirim (paksa kirim pertama kali setelah ready).
+        private var lastOptions: EditorOptions?
+
+        /// Nilai EditorSettings yang diteruskan ke window.setEditorOptions.
+        private struct EditorOptions: Equatable {
+            var wordWrap: Bool
+            var minimap: Bool
+            var fontSize: Int
+            var theme: String
+        }
 
         init(parent: MonacoWebView) { self.parent = parent }
 
@@ -61,6 +79,14 @@ struct MonacoWebView: UIViewRepresentable {
             case "ready":
                 isReady = true
                 lastPushedText = nil
+                lastOptions = nil
+                // Terapkan setting tersimpan segera — updateUIView belum
+                // tentu jalan lagi setelah ready.
+                DispatchQueue.main.async {
+                    if let webView = self.webView {
+                        self.applyEditorOptions(webView: webView)
+                    }
+                }
             case "contentChanged":
                 if let value = dict["value"] as? String {
                     lastPushedText = value
@@ -105,6 +131,25 @@ struct MonacoWebView: UIViewRepresentable {
                 .replacingOccurrences(of: "`", with: "\\`")
                 .replacingOccurrences(of: "${", with: "\\${")
             webView.evaluateJavaScript("window.insertTextAtCursor(`\(escaped)`);", completionHandler: nil)
+        }
+
+        /// v1.0 (A2): kirim EditorSettings ke monaco.html — HANYA kalau ada
+        /// nilai yang berubah dari kiriman terakhir (lastOptions). Dipanggil
+        /// dari updateUIView dan sekali saat bridge "ready".
+        func applyEditorOptions(webView: WKWebView) {
+            let settings = EditorSettings.shared
+            let options = EditorOptions(
+                wordWrap: settings.wordWrap,
+                minimap: settings.showMinimap,
+                fontSize: settings.fontSize,
+                theme: settings.themeId
+            )
+            guard options != lastOptions else { return }
+            lastOptions = options
+            // themeId hanya berasal dari daftar supportedThemes (huruf,
+            // angka, '-'), jadi aman disisipkan ke string JS.
+            let js = "window.setEditorOptions({wordWrap: \(options.wordWrap), minimap: \(options.minimap), fontSize: \(options.fontSize), theme: '\(options.theme)'});"
+            webView.evaluateJavaScript(js, completionHandler: nil)
         }
     }
 }

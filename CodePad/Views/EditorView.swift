@@ -1,31 +1,77 @@
 import SwiftUI
+import UIKit
 
-/// Editor area: tab bar on top (VS Code style) + Monaco editor below.
+/// Editor area: breadcrumbs + tab bar on top (VS Code style) + Monaco below.
 /// The WKWebView instance is kept in a shared holder so AIAgentPanel can
 /// call insertText on the same web view.
 struct EditorView: View {
     @EnvironmentObject private var fileStore: FileStore
+    /// Dibaca supaya perubahan EditorSettings (wrap/minimap/font/tema)
+    /// me-render ulang view ini -> MonacoWebView.updateUIView jalan dan
+    /// menerapkan opsi baru ke Monaco. Nilai dibaca via .shared, bukan
+    /// injection dari CodePadApp.
+    @ObservedObject private var editorSettings = EditorSettings.shared
+
+    // --- Find in file (v1.0, A1) ---
+    @State private var showFind = false
+    @State private var findQuery = ""
+    @State private var caseSensitive = false
+    @State private var currentMatchIndex = 0
+    @FocusState private var findFieldFocused: Bool
+
+    // --- Breadcrumbs (v1.0, A3): path folder terakhir yang disalin. ---
+    @State private var copiedPath: String?
 
     var body: some View {
         VStack(spacing: 0) {
+            // --- Breadcrumbs (A3): root > subfolder > ... > file ---
+            if fileStore.activeTab != nil {
+                breadcrumbBar
+                Divider().background(Color(white: 0.15))
+            }
+
             // --- Tab bar ---
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 0) {
-                    ForEach(fileStore.openTabs) { tab in
-                        EditorTabView(tab: tab, isActive: tab.id == fileStore.activeTabID)
+            HStack(spacing: 0) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        ForEach(fileStore.openTabs) { tab in
+                            EditorTabView(tab: tab, isActive: tab.id == fileStore.activeTabID)
+                        }
+                        if fileStore.openTabs.isEmpty {
+                            Text("Tidak ada file terbuka — pilih file di Explorer.")
+                                .font(.system(size: 12))
+                                .foregroundColor(Color(white: 0.55))
+                                .padding(.horizontal, 12)
+                                .frame(height: 35)
+                        }
                     }
-                    if fileStore.openTabs.isEmpty {
-                        Text("Tidak ada file terbuka — pilih file di Explorer.")
+                }
+                // Tombol Find (A1). Split editor (A4) sengaja TIDAK ada:
+                // dua WKWebView untuk tab yang sama berisiko saling
+                // menimpa konten (lihat laporan v1.0).
+                if let tab = fileStore.activeTab, !tab.isImage {
+                    Button { toggleFind() } label: {
+                        Image(systemName: "magnifyingglass")
                             .font(.system(size: 12))
-                            .foregroundColor(Color(white: 0.55))
-                            .padding(.horizontal, 12)
-                            .frame(height: 35)
+                            .foregroundColor(showFind ? .white : Color(white: 0.6))
+                            .frame(width: 28, height: 28)
+                            .background(showFind ? Color(white: 0.25) : Color.clear)
+                            .cornerRadius(6)
                     }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 8)
+                    .help("Cari di file (Cmd+F)")
                 }
             }
             .frame(height: 35)
             .background(Color(hex: 0x252526))
             Divider().background(Color(white: 0.15))
+
+            // --- Find bar (A1) ---
+            if showFind, let tab = fileStore.activeTab, !tab.isImage {
+                findBar
+                Divider().background(Color(white: 0.15))
+            }
 
             // --- Editor ---
             if let tab = fileStore.activeTab {
@@ -62,7 +108,7 @@ struct EditorView: View {
                 VStack(spacing: 12) {
                     Image(systemName: "doc.text")
                         .font(.system(size: 48)).foregroundColor(Color(white: 0.3))
-                    Text("CodePad v0.3.1").font(.system(size: 20, weight: .semibold)).foregroundColor(.white)
+                    Text("CodePad v1.0").font(.system(size: 20, weight: .semibold)).foregroundColor(.white)
                     Text("Buka file dari Explorer, atau tekan Cmd+P untuk mencari file.")
                         .font(.system(size: 13)).foregroundColor(Color(white: 0.6))
                     Text("AI Agent: ikon sparkles di kiri • Settings: Cmd+,")
@@ -72,7 +118,202 @@ struct EditorView: View {
                 .background(Color(hex: 0x1E1E1E))
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .toggleFind)) { _ in
+            toggleFind()
+        }
+        .onChange(of: findQuery) { _, _ in currentMatchIndex = 0 }
+        .onChange(of: fileStore.activeTabID) { _, _ in currentMatchIndex = 0 }
     }
+
+    // MARK: - Breadcrumbs (A3)
+
+    /// Satu segmen breadcrumb: nama tampil, path folder penuh kalau segmen
+    /// berupa folder (nil untuk file — tap file tidak ngapa-ngapain).
+    private struct BreadcrumbSegment: Hashable {
+        let name: String
+        let folderPath: String?
+    }
+
+    /// [root, subfolder..., file] untuk tab aktif, relatif ke rootURL.
+    private var breadcrumbSegments: [BreadcrumbSegment] {
+        guard let tab = fileStore.activeTab else { return [] }
+        let rootPath = fileStore.rootURL.path
+        let filePath = tab.file.url.path
+        guard filePath.hasPrefix(rootPath) else {
+            // File di luar root (seharusnya tidak terjadi) — tampilkan
+            // root + nama file saja.
+            return [
+                BreadcrumbSegment(name: fileStore.rootName, folderPath: rootPath),
+                BreadcrumbSegment(name: tab.title, folderPath: nil),
+            ]
+        }
+        var rel = String(filePath.dropFirst(rootPath.count))
+        if rel.hasPrefix("/") { rel.removeFirst() }
+        let parts = rel.split(separator: "/").map(String.init)
+        guard !parts.isEmpty else {
+            return [BreadcrumbSegment(name: fileStore.rootName, folderPath: rootPath)]
+        }
+        var segments: [BreadcrumbSegment] = [
+            BreadcrumbSegment(name: fileStore.rootName, folderPath: rootPath)
+        ]
+        var acc = fileStore.rootURL
+        for (index, part) in parts.enumerated() {
+            if index == parts.count - 1 {
+                segments.append(BreadcrumbSegment(name: part, folderPath: nil))
+            } else {
+                acc = acc.appendingPathComponent(part)
+                segments.append(BreadcrumbSegment(name: part, folderPath: acc.path))
+            }
+        }
+        return segments
+    }
+
+    private var breadcrumbBar: some View {
+        HStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(Array(breadcrumbSegments.enumerated()), id: \.element) { index, segment in
+                        if index > 0 {
+                            Text("›").font(.system(size: 12)).foregroundColor(Color(white: 0.5))
+                        }
+                        if let folderPath = segment.folderPath {
+                            Button {
+                                UIPasteboard.general.string = folderPath
+                                copiedPath = folderPath
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                                    if copiedPath == folderPath { copiedPath = nil }
+                                }
+                            } label: {
+                                Text(segment.name)
+                                    .font(.system(size: 12))
+                                    .foregroundColor(Color(white: 0.75))
+                            }
+                            .buttonStyle(.plain)
+                            .help("Tap untuk menyalin path: \(folderPath)")
+                        } else {
+                            Text(segment.name)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.white)
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+            }
+            if let copied = copiedPath {
+                Text("Disalin: \(copied)")
+                    .font(.system(size: 11))
+                    .foregroundColor(Color(white: 0.6))
+                    .lineLimit(1)
+                    .padding(.trailing, 12)
+            }
+        }
+        .frame(height: 24)
+        .background(Color(hex: 0x252526))
+    }
+
+    // MARK: - Find in file (A1)
+
+    /// Baris (1-based) yang mengandung query di konten tab aktif.
+    /// Pencarian murni Swift, per baris — tanpa mengubah konten.
+    private var findMatches: [Int] {
+        guard let tab = fileStore.activeTab, !tab.isImage, !findQuery.isEmpty else { return [] }
+        let lines = tab.content.components(separatedBy: "\n")
+        let needle = caseSensitive ? findQuery : findQuery.lowercased()
+        var result: [Int] = []
+        for (index, line) in lines.enumerated() {
+            let haystack = caseSensitive ? line : line.lowercased()
+            if haystack.contains(needle) { result.append(index + 1) }
+        }
+        return result
+    }
+
+    private var findLabel: String {
+        let matches = findMatches
+        if matches.isEmpty { return "0 match" }
+        let clamped = min(currentMatchIndex, matches.count - 1)
+        return "\(clamped + 1) dari \(matches.count)"
+    }
+
+    private func toggleFind() {
+        // Find hanya untuk tab teks; di tab gambar / tanpa tab, abaikan.
+        guard let tab = fileStore.activeTab, !tab.isImage else { return }
+        showFind.toggle()
+        if showFind {
+            DispatchQueue.main.async { findFieldFocused = true }
+        }
+    }
+
+    /// Lompat ke match ke-`index` (cycling): pakai mekanisme revealLine
+    /// yang sudah ada (pendingJumpLine + cursorLine), sama seperti
+    /// Code Search v0.3.
+    private func jumpToMatch(at index: Int) {
+        let matches = findMatches
+        guard !matches.isEmpty else { return }
+        let clamped = ((index % matches.count) + matches.count) % matches.count
+        currentMatchIndex = clamped
+        let line = matches[clamped]
+        fileStore.pendingJumpLine = line
+        if var tab = fileStore.activeTab {
+            tab.cursorLine = line
+            tab.cursorColumn = 1
+            fileStore.activeTab = tab
+        }
+    }
+
+    private var findBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12)).foregroundColor(Color(white: 0.6))
+            TextField("Cari di file…", text: $findQuery)
+                .font(.system(size: 13))
+                .foregroundColor(.white)
+                .textFieldStyle(.plain)
+                .focused($findFieldFocused)
+                .onSubmit { jumpToMatch(at: currentMatchIndex) }
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+            Text(findLabel)
+                .font(.system(size: 12)).foregroundColor(Color(white: 0.6))
+                .frame(minWidth: 56, alignment: .trailing)
+            Button { jumpToMatch(at: currentMatchIndex - 1) } label: {
+                Image(systemName: "chevron.up").font(.system(size: 12))
+                    .foregroundColor(findMatches.isEmpty ? Color(white: 0.35) : .white)
+            }
+            .buttonStyle(.plain).disabled(findMatches.isEmpty)
+            .help("Match sebelumnya")
+            Button { jumpToMatch(at: currentMatchIndex + 1) } label: {
+                Image(systemName: "chevron.down").font(.system(size: 12))
+                    .foregroundColor(findMatches.isEmpty ? Color(white: 0.35) : .white)
+            }
+            .buttonStyle(.plain).disabled(findMatches.isEmpty)
+            .help("Match berikutnya")
+            Button { caseSensitive.toggle() } label: {
+                Text("Aa")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(caseSensitive ? .white : Color(white: 0.6))
+                    .padding(.horizontal, 6).padding(.vertical, 3)
+                    .background(caseSensitive ? Color(white: 0.3) : Color.clear)
+                    .cornerRadius(4)
+            }
+            .buttonStyle(.plain)
+            .help(caseSensitive ? "Case sensitive: aktif" : "Case sensitive: mati")
+            Button { showFind = false } label: {
+                Image(systemName: "xmark").font(.system(size: 11))
+                    .foregroundColor(Color(white: 0.6))
+            }
+            .buttonStyle(.plain)
+            .help("Tutup Find")
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 35)
+        .background(Color(hex: 0x2D2D2D))
+    }
+}
+
+extension Notification.Name {
+    /// Toggle Find bar di EditorView (dipakai tombol kaca pembesar; siap
+    /// dipanggil dari .commands Cmd+F tanpa mengedit CodePadApp).
+    static let toggleFind = Notification.Name("CodePad.toggleFind")
 }
 
 private struct EditorTabView: View {

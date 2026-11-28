@@ -5,6 +5,8 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var aiSettings: AISettings
     @EnvironmentObject private var fileStore: FileStore
+    @ObservedObject private var editorSettings = EditorSettings.shared
+    @ObservedObject private var extensionSettings = ExtensionSettings.shared
     @Environment(\.dismiss) private var dismiss
     @State private var testResult: String?
     @State private var isTesting = false
@@ -16,6 +18,25 @@ struct SettingsView: View {
                     Toggle("Auto-save", isOn: $fileStore.autoSaveEnabled)
                     Text("ON: file tersimpan otomatis 1 detik setelah berhenti mengetik. OFF: simpan manual lewat Cmd+S atau tap dot di tab.")
                         .font(.system(size: 12)).foregroundColor(.secondary)
+                    Toggle("Word Wrap", isOn: $editorSettings.wordWrap)
+                    Toggle("Minimap", isOn: $editorSettings.showMinimap)
+                    Picker("Ukuran font", selection: $editorSettings.fontSize) {
+                        Text("12").tag(12)
+                        Text("14").tag(14)
+                        Text("16").tag(16)
+                        Text("18").tag(18)
+                    }
+                    .pickerStyle(.segmented)
+                    Picker("Tema editor", selection: $editorSettings.themeId) {
+                        Text("Dark").tag("vs-dark")
+                        Text("Light").tag("vs")
+                        Text("Monokai").tag("monokai")
+                        Text("Solarized Dark").tag("solarized-dark")
+                    }
+                    .pickerStyle(.menu)
+                    .onChange(of: editorSettings.themeId) { _, newValue in
+                        extensionSettings.themeId = newValue
+                    }
                 }
                 Section(header: Text("AI Agent — 9router")) {
                     Text("9router jalan di laptop kamu (bukan di iPad). Isi IP Tailscale laptop di Base URL. API Key dibuat di dashboard 9router (Endpoint & Key).")
@@ -58,11 +79,11 @@ struct SettingsView: View {
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
                 Section(header: Text("Extensions")) {
-                    Text("Extensions — Coming Soon (roadmap berikutnya). Tidak ada sistem extension di v0.3.")
+                    Text("4 extension bawaan di panel Extensions (ikon kotak di Activity Bar): Theme Pack, Snippet Pack, Word Count, TODO Highlighter. Bukan Marketplace VS Code — tidak ada install/download extension dari luar.")
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
                 Section(header: Text("Tentang")) {
-                    Text("CodePad v0.4.0 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v0.4.0: AI Diff View — perubahan AI tampil sebagai diff merah (lama) / hijau (baru), bisa Accept atau Revert. Bukan port literal codebase VS Code: extension host, debug, dan LSP penuh belum ada.")
+                    Text("CodePad v1.0.0 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v1.0: Find in file, word wrap/minimap/font, breadcrumbs, Rename/Duplicate, Open File, template file, Open Recent, session restore, Extensions bawaan, chat history AI + streaming + @-mention file, Share, Status Bar lengkap, Command Palette. Bukan port literal codebase VS Code: Terminal asli, Git penuh, dan Extension Marketplace VS Code belum ada.")
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
             }

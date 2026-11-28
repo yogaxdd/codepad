@@ -55,6 +55,20 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .toggleTerminal)) { _ in
             showTerminal.toggle()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .toggleAIPanel)) { _ in
+            showAIPanel.toggle()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .insertSnippet)) { note in
+            // v1.0: Snippet Pack — sisipkan snippet di akhir file aktif
+            // (fallback yang sama seperti Apply AI; Monaco insert-at-cursor
+            // tidak bisa dipanggil dari sini karena WKWebView milik EditorView).
+            guard let text = note.userInfo?["text"] as? String else { return }
+            guard var tab = fileStore.activeTab, !tab.isImage else { return }
+            tab.content += (tab.content.isEmpty ? "" : "\n") + text
+            tab.isDirty = true
+            fileStore.activeTab = tab
+            fileStore.scheduleAutoSave(for: tab.id)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .applyAIToEditor)) { note in
             // v0.1: "Apply ke editor" appends the AI reply to the active tab.
             // The Monaco bridge itself inserts at cursor when the editor is

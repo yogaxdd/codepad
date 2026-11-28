@@ -1,4 +1,4 @@
-# CodePad v0.4.0 — Clone Tampilan VS Code untuk iPad
+# CodePad v1.0.0 — Clone Tampilan VS Code untuk iPad
 
 **CodePad** adalah clone tampilan VS Code untuk iPad, ditulis dari nol di **SwiftUI + Monaco Editor**.
 Bukan port literal codebase VS Code — baca bagian "Jujur: apa yang di-port" di bawah sebelum berharap lebih.
@@ -26,6 +26,17 @@ Bukan port literal codebase VS Code — baca bagian "Jujur: apa yang di-port" di
 | **AI Diff View (v0.4)** | ✅ Perubahan AI tampil sebagai **diff merah/hijau** (merah = baris lama yang dihapus, hijau = baris baru dari AI) di sheet **DiffView**, dengan tombol **Accept** (terapkan ke file aktif) dan **Revert** (buang perubahan, file lama tetap utuh) + Copy hasil baru. Diff dihitung dengan LCS baris-per-baris (`DiffService`, tanpa library luar). Tombol **Lihat Diff** muncul di bawah jawaban AI kalau jawaban mengandung blok kode ```; blok yang dipakai adalah **blok kode terbesar** di jawaban (kemungkinan besar file lengkap) |
 | **Model GPT saja (v0.3)** | ✅ picker hanya 6 model: GPT 5.6 Sol, GPT 6 Sol, GPT 6 Astra, GPT 6.1 Sol, GPT 6.2 Astra, GPT 6.2 Sol (`cx/gpt-*.` dikirim sebagai ID ke API). `GET /v1/models` di Settings hanya untuk verifikasi koneksi, picker tidak mengikuti hasilnya |
 | Settings 9router | ✅ **Cmd+,** — Base URL, API Key, Model (picker GPT), tes koneksi, toggle Auto-save |
+| **Find in file (v1.0)** | ✅ **Cmd+F** / tombol kaca pembesar di tab bar — cari di file aktif, Prev/Next, hitungan "n dari N", toggle Aa (case sensitive), lompat ke baris match di Monaco |
+| **Editor settings (v1.0)** | ✅ Word Wrap toggle, Minimap toggle, ukuran font 12/14/16/18, tema editor (Dark / Light / Monokai / Solarized Dark) — di Settings → Editor, tersimpan di UserDefaults, diterapkan langsung ke Monaco |
+| **Breadcrumbs (v1.0)** | ✅ Bar path di atas tab: `root › subfolder › file` — tap segmen folder menyalin path folder itu ke clipboard |
+| **Split editor (v1.0)** | ❌ **SKIP sengaja** — dua WKWebView untuk tab yang sama berisiko saling menimpa konten (Monaco `setValue()` me-reset undo stack + kursor di pane lain, keystroke bisa tertimpa saat Swift mem-push teks). Tanpa tes di device, split dua arah yang aman tidak bisa diklaim. Tidak ada split read-only palsu |
+| **Explorer lengkap (v1.0)** | ✅ Context menu: **Rename** (tab terbuka ikut pindah nama), **Duplicate** (`<nama> copy`, `copy 2`…), **Copy Path**, Hapus. **Open File…** — buka satu file dari Files, edit + save kembali ke lokasi aslinya (fallback: simpan copy ke folder aktif kalau akses habis). **Open Recent** — 5 folder terakhir di bawah banner Explorer. **Session restore** — tab yang terbuka dipulihkan otomatis saat app di-restart |
+| **New File from Template (v1.0)** | ✅ Saat buat file baru pilih template: Kosong, Swift, JavaScript, Python, HTML, Markdown, JSON — masing-masing starter yang valid |
+| **Extensions bawaan (v1.0)** | ✅ Panel Extensions (ikon kotak di Activity Bar) — **BUKAN Marketplace VS Code**, tapi 4 extension yang benar-benar jalan: **Theme Pack** (4 tema), **Snippet Pack** (16 snippet Swift/JS/Python/HTML/Markdown/JSON — tap = copy + sisipkan ke editor), **Word Count** (kata/baris/karakter di Status Bar), **TODO Highlighter** (daftar TODO/FIXME di folder aktif, tap = buka file di barisnya). Masing-masing bisa di-Enable/Disable |
+| **AI chat history + streaming + @-mention (v1.0)** | ✅ Riwayat chat tersimpan (maks 50 pesan, tetap ada setelah restart), tombol **New Chat**. Jawaban AI di-**streaming** (SSE, `stream: true`) dengan fallback otomatis ke non-streaming kalau 9router tidak mendukung stream. Tombol **+** di composer membuka picker file untuk **@-mention** (maks 3 file dilampirkan sebagai konteks, chip bisa dihapus dengan X); `@nama-file` yang diketik di input juga ikut disertakan kalau cocok |
+| **Share / Export (v1.0)** | ✅ Tombol Share di Status Bar — share sheet sistem (Files, AirDrop, dll.) untuk file aktif (teks maupun gambar) |
+| **Status Bar lengkap (v1.0)** | ✅ Ukuran file, jumlah baris, kata + karakter (kalau Word Count aktif), Ln/Col, bahasa, UTF-8, **Saved / Unsaved** (check hijau / dot oranye). Di layar sempit, item nice-to-have disembunyikan supaya tidak meluber |
+| **Command Palette (v1.0)** | ✅ **Cmd+P** — cari file + 9 perintah nyata: Go to Line (`:12`), Toggle Word Wrap, Toggle Minimap, Change Theme, New File, Open Folder, Toggle AI Panel, Simpan, Buka Settings. Ketik `>` untuk mode perintah saja |
 | GitHub Actions build unsigned `.ipa` | ✅ `macos-15`, Xcode 16, `CODE_SIGNING_ALLOWED=NO`, artifact `CodePad-unsigned-ipa` |
 
 ## Jujur: apa yang di-port, apa yang TIDAK
@@ -34,11 +45,11 @@ Bukan port literal codebase VS Code — baca bagian "Jujur: apa yang di-port" di
 
 **Yang TIDAK di-port di v0.1 — jangan dikira ada:**
 
-- **Extension host VS Code tidak di-port.** Tidak ada sistem extension sama sekali di v0.1. Ikon Extensions di Activity Bar sengaja abu-abu non-aktif bertuliskan **"Soon"**.
-- **Terminal tidak ada di v0.1.** Panel bawah hanya bertuliskan **"Terminal — Coming Soon"**. Tidak ada terminal palsu, tidak ada SSH / code-server di v0.1.
-- **Debug, LSP penuh, Git / Source Control** belum ada (Source Control di Sidebar hanya placeholder jujur). **Code Search sudah ada di v0.3** — lihat tabel di atas.
+- **Extension host VS Code tidak di-port.** v1.0 punya **4 extension bawaan** (Theme Pack, Snippet Pack, Word Count, TODO Highlighter) — semuanya jalan, tapi **bukan Marketplace VS Code**: tidak ada install/download extension dari luar, tidak ada extension host JS/Node.
+- **Terminal tidak ada di v1.0.** Panel bawah hanya bertuliskan **"Terminal — Coming Soon"**. Tidak ada terminal palsu, tidak ada SSH / code-server.
+- **Debug, LSP penuh, Git / Source Control** belum ada (Source Control di Sidebar hanya placeholder jujur). **Code Search sudah ada di v0.3** — lihat tabel di atas. **Split editor sengaja tidak ada di v1.0** (alasan di tabel).
 - **Monaco dimuat dari CDN** (jsdelivr) — butuh internet saat pertama buka editor. Belum ada Monaco offline/bundled.
-- **AI Agent non-streaming dulu** — jawaban muncul sekaligus setelah selesai. Streaming belum dites, jangan diklaim ada.
+- **AI Agent streaming di v1.0** — jawaban di-streaming (SSE) dengan fallback otomatis ke non-streaming kalau 9router tidak mendukung stream. Streaming belum dites ke 9router asli — lihat "Yang belum diverifikasi".
 
 Kenapa bukan port literal 1:1? Codebase VS Code = Electron + Node.js + 4+ proses (extension host, file watcher, dsb) yang tidak bisa dipindah mentah-mentah ke Swift/iPadOS. Yang realistis di iPad adalah clone SwiftUI + Monaco seperti ini.
 
@@ -63,9 +74,13 @@ iPad (CodePad.app, SwiftUI)
 │     + ambil blok kode ``` terbesar dari jawaban AI; DiffView (v0.4) —
 │     sheet diff dengan Accept / Revert / Copy hasil baru
 ├── AIAgentPanel ──► NineRouterService ──► 9router di laptop
-│     POST {baseURL}/chat/completions  (OpenAI-compatible, non-streaming)
+│     POST {baseURL}/chat/completions  (OpenAI-compatible; v1.0 streaming SSE
+│     dengan fallback non-streaming, riwayat chat di UserDefaults, @-mention file)
 │     GET  {baseURL}/models (hanya verifikasi koneksi di v0.3)
 │     Model picker v0.3 = 6 model GPT saja (AISettings.gptModels)
+├── EditorSettings / ExtensionSettings (v1.0) — UserDefaults: word wrap,
+│     minimap, font size, tema; toggle 4 extension bawaan
+├── SnippetService (v1.0) — 16 snippet; ExtensionsView + TodoView (v1.0)
 └── TerminalPanel — Coming Soon (roadmap berikutnya)
 ```
 
@@ -181,7 +196,7 @@ Batasan Search: tidak mencari di folder `.git`, `node_modules`, `.build`, `Deriv
 ## Limitasi v0.1 (diketahui)
 
 - Monaco butuh internet (CDN jsdelivr) — offline, editor menampilkan pesan fallback.
-- AI non-streaming; jawaban besar butuh menunggu sampai selesai (timeout 120 detik).
+- AI streaming di v1.0; kalau 9router tidak mendukung stream, fallback otomatis ke non-streaming (timeout 120 detik).
 - "Apply ke editor" di v0.1 menempelkan jawaban AI di akhir file aktif (append), bukan insert persis di posisi cursor Monaco — insert-at-cursor via bridge sudah disiapkan di `monaco.html` (`insertTextAtCursor`) dan akan dipakai penuh setelah diuji di device.
 - File hanya di Documents app (sandbox) di v0.1 — **di v0.2 sudah bisa Open Folder eksternal**, lihat cara di atas. Git belum ada.
 - Belum dites di device fisik / runner — lihat "Yang belum diverifikasi" di bawah.
@@ -193,14 +208,14 @@ Batasan Search: tidak mencari di folder `.git`, `node_modules`, `.build`, `Deriv
 - **v0.3.1 — Fix ATS + safe area + preview gambar + satu Monaco per tab.** ✅ SELESAI (berdasarkan tes Yoga di iPad 28 Nov 2026).
 - **v0.3.2 — Render Markdown jawaban AI.** ✅ SELESAI (jawaban AI tidak lagi tampil mentah dengan tanda `**` dan `` ` ``).
 - **v0.4 — AI Diff View (Accept / Revert).** ✅ SELESAI di versi ini (atas permintaan Yoga 28 Nov 2026: diff merah/hijau + Accept/Revert).
+- **v1.0 — Fitur besar-besaran.** ✅ SELESAI: Find in file, editor settings (wrap/minimap/font/tema), breadcrumbs, Explorer lengkap (Rename/Duplicate/Open File/Open Recent/session restore), template file, Extensions bawaan (4), AI chat history + streaming + @-mention, Share, Status Bar lengkap, Command Palette 9 perintah. Split editor sengaja di-skip (risiko sync dua WKWebView).
 - **Berikutnya — Terminal.** Terminal beneran (bukan palsu). Jalur yang dipertimbangkan: SSH ke laptop / code-server via Tailscale.
-- **Berikutnya — Extensions.** Sistem extension CodePad sendiri (bukan extension host VS Code). Baru dirancang setelah Terminal stabil.
-- Setelah itu: Git, Monaco offline/bundled, AI streaming.
+- Setelah itu: Git, Monaco offline/bundled, split editor (kalau sudah bisa dites aman di device).
 
 ## Yang belum diverifikasi (jujur)
 
 - ❌ **Build belum pernah jalan di GitHub Actions runner** — project dibuat manual (tanpa Mac/Xcode di sini), jadi klaim "build lolos" belum bisa dibuat sampai satu run Actions hijau. Kalau run pertama merah, baca log `xcodebuild` — kemungkinan besar soal `project.pbxproj` manual / scheme / versi Xcode runner.
 - ❌ **Belum dites di iPad fisik** — tampilan, Monaco di WKWebView, keyboard Cmd+S/Cmd+P, dan koneksi 9router via Tailscale baru bisa dipastikan setelah sideload.
-- ✅ Yang sudah dicek di sini: struktur file lengkap, `project.pbxproj` menyebut semua 21 file Swift (termasuk `DiffService.swift` + `DiffView.swift` baru di v0.4), nama scheme (`CodePad`) konsisten antara `.pbxproj` ↔ `.xcscheme` ↔ workflow YAML, `monaco.html` ada dan tidak ada placeholder kosong, workflow YAML valid, `Info.plist` valid via plistlib (ATS **hanya** `NSAllowsArbitraryLoads=true`, `UIRequiresFullScreen` dari v0.1.1 tidak diubah, versi 0.4.0 / build 8), `grep ignoresSafeArea` di `CodePad/` kosong.
+- ✅ Yang sudah dicek di sini: struktur file lengkap, `project.pbxproj` menyebut semua **26 file Swift** (termasuk 5 baru di v1.0: `EditorSettings`, `ExtensionSettings`, `SnippetService`, `ExtensionsView`, `TodoView`), semua ID pbxproj unik, nama scheme (`CodePad`) konsisten antara `.pbxproj` ↔ `.xcscheme` ↔ workflow YAML, `monaco.html` ada dan tidak ada placeholder kosong, workflow YAML valid, `Info.plist` valid via plistlib (ATS **hanya** `NSAllowsArbitraryLoads=true`, `UIRequiresFullScreen` dari v0.1.1 tidak diubah, versi 1.0.0 / build 9), `grep ignoresSafeArea` di `CodePad/` kosong, semua file Swift seimbang kurungnya (scanner string/comment-aware), `grep TODO` kosong (kecuali kata TODO di fitur TODO Highlighter itu sendiri).
 - ✅ **v0.3 sudah dites Yoga di iPad fisik 28 Nov 2026** (iPadOS 27.2.1, sideload via Sideloadly): Open Folder jalan (folder GTA 6 Lower Thirds terbuka), Settings + model picker GPT 6 Sol jalan — tapi ketemu 3 bug yang diperbaiki di v0.3.1 (ATS gagal lagi, status bar menumpuk tab bar, PNG tidak bisa dibaca).
-- ❌ **v0.4.0 belum dites di iPad fisik / runner** — AI Diff (LCS, Accept/Revert, blok kode terbesar), system prompt format satu-blok, dan tampilan diff merah/hijau baru bisa dipastikan setelah sideload v0.4.0. Build GH Actions v0.4.0 juga belum jalan saat README ini ditulis.
+- ❌ **v1.0.0 belum dites di iPad fisik / runner** — Find in file, tema Monokai/Solarized, Rename/Duplicate, Open File single, session restore, Extensions, streaming AI ke 9router asli, ShareLink untuk file eksternal, dan Command Palette baru bisa dipastikan setelah sideload v1.0.0. Build GH Actions v1.0.0 juga belum jalan saat README ini ditulis.

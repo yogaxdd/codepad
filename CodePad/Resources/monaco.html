@@ -33,6 +33,9 @@
   var editor = null;
   var pendingValue = '';
   var pendingLanguage = 'plaintext';
+  // Opsi editor dari Swift (EditorSettings) yang datang sebelum Monaco
+  // siap — diterapkan sekali saat editor dibuat.
+  var pendingOptions = null;
 
   function post(type, extra) {
     var msg = Object.assign({ type: type }, extra || {});
@@ -75,9 +78,73 @@
     editor.setPosition({ lineNumber: line, column: 1 });
     editor.focus();
   };
+  // Editor settings (v1.0): dipanggil Swift setiap kali EditorSettings
+  // berubah. Kalau editor belum siap, simpan dan terapkan saat ready.
+  window.setEditorOptions = function (opts) {
+    if (!editor) { pendingOptions = opts; return; }
+    editor.updateOptions({
+      wordWrap: opts.wordWrap ? 'on' : 'off',
+      minimap: { enabled: !!opts.minimap },
+      fontSize: opts.fontSize || 14
+    });
+    if (opts.theme) monaco.editor.setTheme(opts.theme);
+  };
+  window.setEditorTheme = function (themeId) {
+    if (!editor) {
+      pendingOptions = Object.assign(pendingOptions || {}, { theme: themeId });
+      return;
+    }
+    monaco.editor.setTheme(themeId);
+  };
 
   require.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs' } });
   require(['vs/editor/editor.main'], function () {
+    // Tema custom (v1.0) — didefinisikan sekali saat Monaco siap.
+    // monokai: palet Monokai klasik di atas base vs-dark.
+    monaco.editor.defineTheme('monokai', {
+      base: 'vs-dark', inherit: true,
+      rules: [
+        { token: '', foreground: 'F8F8F2', background: '272822' },
+        { token: 'comment', foreground: '75715E' },
+        { token: 'keyword', foreground: 'F92672' },
+        { token: 'string', foreground: 'E6DB74' },
+        { token: 'number', foreground: 'AE81FF' },
+        { token: 'type', foreground: '66D9EF' },
+        { token: 'identifier', foreground: 'F8F8F2' },
+        { token: 'delimiter', foreground: 'F8F8F2' }
+      ],
+      colors: {
+        'editor.background': '#272822',
+        'editor.foreground': '#F8F8F2',
+        'editor.lineHighlightBackground': '#3E3D32',
+        'editorLineNumber.foreground': '#90908A',
+        'editorCursor.foreground': '#F8F8F0',
+        'editor.selectionBackground': '#49483E',
+        'editor.inactiveSelectionBackground': '#3E3D32'
+      }
+    });
+    // solarized-dark: palet Solarized Dark (Ethan Schoonover).
+    monaco.editor.defineTheme('solarized-dark', {
+      base: 'vs-dark', inherit: true,
+      rules: [
+        { token: '', foreground: '839496', background: '002B36' },
+        { token: 'comment', foreground: '586E75', fontStyle: 'italic' },
+        { token: 'keyword', foreground: '859900' },
+        { token: 'string', foreground: '2AA198' },
+        { token: 'number', foreground: 'D33682' },
+        { token: 'type', foreground: 'B58900' },
+        { token: 'identifier', foreground: '839496' }
+      ],
+      colors: {
+        'editor.background': '#002B36',
+        'editor.foreground': '#839496',
+        'editor.lineHighlightBackground': '#073642',
+        'editorLineNumber.foreground': '#586E75',
+        'editorCursor.foreground': '#D33682',
+        'editor.selectionBackground': '#073642',
+        'editor.inactiveSelectionBackground': '#073642'
+      }
+    });
     editor = monaco.editor.create(document.getElementById('editor'), {
       value: pendingValue,
       language: pendingLanguage,
@@ -92,6 +159,12 @@
       scrollBeyondLastLine: false,
       renderLineHighlight: 'all'
     });
+    // Terapkan opsi yang sempat tertunda sebelum editor siap.
+    if (pendingOptions) {
+      var opts = pendingOptions;
+      pendingOptions = null;
+      window.setEditorOptions(opts);
+    }
     editor.onDidChangeModelContent(function () {
       post('contentChanged', { value: editor.getModel().getValue() });
     });

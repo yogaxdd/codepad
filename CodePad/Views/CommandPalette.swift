@@ -1,12 +1,51 @@
 import SwiftUI
 
-/// Command Palette — Cmd+P (VS Code style). Search openable files by name,
-/// plus a few built-in commands. Presented as a centered overlay in ContentView.
+/// Command Palette — Cmd+P (VS Code style). Three modes, picked by the query:
+/// - empty: real commands + file search.
+/// - ">…": command mode — only commands, filtered by the text after ">".
+/// - ":N": go-to-line mode — jump to line N of the active file.
+/// Plain text: file search by name (as before).
+/// Presented as a centered overlay in ContentView.
 struct CommandPalette: View {
     @EnvironmentObject private var fileStore: FileStore
     @Binding var isPresented: Bool
     @State private var query = ""
     @State private var selectedIndex = 0
+    @FocusState private var queryFocused: Bool
+
+    // MARK: - Contract keys (shared with the other v1.0 agents — exact keys)
+
+    private enum Keys {
+        static let wordWrap = "codepad.editor.wordWrap"   // Bool, default true
+        static let minimap = "codepad.editor.minimap"     // Bool, default true
+        static let theme = "codepad.editor.theme"         // String, default "vs-dark"
+    }
+
+    private static let themes = ["vs-dark", "vs", "monokai", "solarized-dark"]
+
+    private func boolDefault(_ key: String, _ def: Bool) -> Bool {
+        // bool(forKey:) returns false for a never-set key — the contract
+        // default is true, so "no key yet" must read as the default.
+        UserDefaults.standard.object(forKey: key) == nil
+            ? def
+            : UserDefaults.standard.bool(forKey: key)
+    }
+
+    private var currentTheme: String {
+        UserDefaults.standard.string(forKey: Keys.theme) ?? "vs-dark"
+    }
+
+    private func prettyTheme(_ raw: String) -> String {
+        switch raw {
+        case "vs-dark": return "Dark+"
+        case "vs": return "Light"
+        case "monokai": return "Monokai"
+        case "solarized-dark": return "Solarized Dark"
+        default: return raw
+        }
+    }
+
+    // MARK: - Files
 
     private var allFiles: [FileItem] {
         func flatten(_ items: [FileItem]) -> [FileItem] {
@@ -18,18 +57,181 @@ struct CommandPalette: View {
     }
 
     private var filteredFiles: [FileItem] {
-        guard !query.isEmpty else { return allFiles }
+        guard !query.isEmpty, !isCommandMode, !isGoToLineMode else {
+            return query.isEmpty ? allFiles : []
+        }
         return allFiles.filter { $0.name.localizedCaseInsensitiveContains(query) }
     }
+
+    // MARK: - Modes
+
+    private var isCommandMode: Bool {
+        query.isEmpty || query.hasPrefix(">")
+    }
+
+    private var isGoToLineMode: Bool {
+        query.hasPrefix(":")
+    }
+
+    private var commandFilter: String {
+        query.hasPrefix(">") ? String(query.dropFirst()).trimmingCharacters(in: .whitespaces) : ""
+    }
+
+    /// Line number typed after ":", nil when missing / not a number.
+    private var goToLineNumber: Int? {
+        guard isGoToLineMode else { return nil }
+        let digits = query.dropFirst().trimmingCharacters(in: .whitespaces)
+        guard let n = Int(digits), n >= 1 else { return nil }
+        return n
+    }
+
+    // MARK: - Real commands (every row does something, then closes)
+
+    private struct PaletteCommand: Identifiable {
+        let id: String
+        let title: String
+        let icon: String
+        let keywords: String
+        let action: () -> Void
+    }
+
+    private var commands: [PaletteCommand] {
+        let wordWrapOn = boolDefault(Keys.wordWrap, true)
+        let minimapOn = boolDefault(Keys.minimap, true)
+        return [
+            PaletteCommand(
+                id: "save", title: "Simpan file aktif (Cmd+S)",
+                icon: "square.and.arrow.down", keywords: "save simpan",
+                action: { [self] in fileStore.saveActiveTab(); isPresented = false }
+            ),
+            PaletteCommand(
+                id: "settings", title: "Buka Settings 9router (Cmd+,)",
+                icon: "gearshape", keywords: "settings pengaturan",
+                action: {
+                    NotificationCenter.default.post(name: .openSettings, object: nil)
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "goto", title: "Go to Line…",
+                icon: "arrow.down.to.line", keywords: "goto line baris",
+                action: { [self] in query = ":"; queryFocused = true }
+            ),
+            PaletteCommand(
+                id: "wordwrap", title: "Toggle Word Wrap — \(wordWrapOn ? "ON" : "OFF")",
+                icon: "text.wrap", keywords: "wrap wordwrap baris",
+                action: { [self] in
+                    UserDefaults.standard.set(!wordWrapOn, forKey: Keys.wordWrap)
+                    EditorSettings.shared.wordWrap = !wordWrapOn
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "minimap", title: "Toggle Minimap — \(minimapOn ? "ON" : "OFF")",
+                icon: "map", keywords: "minimap peta mini",
+                action: { [self] in
+                    UserDefaults.standard.set(!minimapOn, forKey: Keys.minimap)
+                    EditorSettings.shared.showMinimap = !minimapOn
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "theme", title: "Change Theme — saat ini: \(prettyTheme(currentTheme))",
+                icon: "paintpalette", keywords: "theme tema warna dark light",
+                action: { [self] in
+                    let idx = Self.themes.firstIndex(of: currentTheme) ?? 0
+                    let next = Self.themes[(idx + 1) % Self.themes.count]
+                    UserDefaults.standard.set(next, forKey: Keys.theme)
+                    EditorSettings.shared.themeId = next
+                    ExtensionSettings.shared.themeId = next
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "newfile", title: "New File (Untitled.swift)",
+                icon: "doc.badge.plus", keywords: "new file baru untitled",
+                action: { [self] in createUntitledFile() }
+            ),
+            PaletteCommand(
+                id: "openfolder", title: "Open Folder…",
+                icon: "folder.badge.plus", keywords: "open folder buka",
+                action: {
+                    NotificationCenter.default.post(name: .openFolderPicker, object: nil)
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "aipanel", title: "Toggle AI Panel",
+                icon: "sparkles", keywords: "ai panel agent",
+                action: {
+                    NotificationCenter.default.post(name: .toggleAIPanel, object: nil)
+                    isPresented = false
+                }
+            ),
+        ]
+    }
+
+    private var visibleCommands: [PaletteCommand] {
+        guard isCommandMode else { return [] }
+        let filter = commandFilter
+        guard !filter.isEmpty else { return commands }
+        return commands.filter {
+            $0.title.localizedCaseInsensitiveContains(filter)
+                || $0.keywords.localizedCaseInsensitiveContains(filter)
+        }
+    }
+
+    // MARK: - Actions
+
+    private func createUntitledFile() {
+        var name = "Untitled.swift"
+        var n = 0
+        while FileManager.default.fileExists(atPath: fileStore.rootURL.appendingPathComponent(name).path) {
+            n += 1
+            name = "Untitled-\(n).swift"
+        }
+        // createFile writes the empty file and refreshes rootItems.
+        guard fileStore.createFile(named: name) else { isPresented = false; return }
+        let url = fileStore.rootURL.appendingPathComponent(name)
+        if let item = allFiles.first(where: { $0.url == url }) {
+            fileStore.openFile(item)
+        }
+        isPresented = false
+    }
+
+    private func jumpToLine(_ line: Int) {
+        guard let tab = fileStore.activeTab, !tab.isImage else { return }
+        let totalLines = max(1, tab.content.components(separatedBy: "\n").count)
+        // openFileAtLine activates the (already open) tab, sets
+        // pendingJumpLine (consumed once by MonacoWebView) and the cursor.
+        fileStore.openFileAtLine(tab.file, line: min(line, totalLines))
+        isPresented = false
+    }
+
+    private func handleSubmit() {
+        if let line = goToLineNumber { jumpToLine(line); return }
+        if query.hasPrefix(">"), let first = visibleCommands.first {
+            first.action(); return
+        }
+        if let first = filteredFiles.first {
+            fileStore.openFile(first)
+            isPresented = false
+        }
+    }
+
+    // MARK: - View
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundColor(Color(white: 0.6))
-                TextField("Ketik nama file atau perintah…", text: $query)
+                Image(systemName: isGoToLineMode ? "textformat.123" : "magnifyingglass")
+                    .foregroundColor(Color(white: 0.6))
+                TextField("Ketik nama file, \">\" perintah, atau \":12\" ke baris…", text: $query)
                     .font(.system(size: 14))
                     .autocorrectionDisabled(true)
                     .textInputAutocapitalization(.never)
+                    .focused($queryFocused)
+                    .onSubmit(handleSubmit)
                 Button { isPresented = false } label: {
                     Image(systemName: "xmark").foregroundColor(Color(white: 0.6))
                 }
@@ -39,39 +241,43 @@ struct CommandPalette: View {
             Divider().background(Color(white: 0.2))
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(filteredFiles.prefix(20).enumerated()), id: \.element.id) { idx, file in
-                        Button {
-                            fileStore.openFile(file)
-                            isPresented = false
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: file.iconName).font(.system(size: 12)).foregroundColor(.blue)
-                                Text(file.name).font(.system(size: 13)).foregroundColor(.white)
-                                Spacer()
-                                Text(file.url.deletingLastPathComponent().lastPathComponent)
-                                    .font(.system(size: 11)).foregroundColor(Color(white: 0.5))
+                    if isGoToLineMode {
+                        goToLineSection
+                    } else {
+                        if isCommandMode {
+                            ForEach(visibleCommands) { cmd in
+                                commandRow(title: cmd.title, icon: cmd.icon, action: cmd.action)
                             }
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(idx == selectedIndex ? Color(hex: 0x37373D) : Color.clear)
-                            .contentShape(Rectangle())
+                            if !visibleCommands.isEmpty, !filteredFiles.isEmpty {
+                                Divider().background(Color(white: 0.2))
+                            }
+                            if visibleCommands.isEmpty {
+                                Text("Tidak ada perintah yang cocok.")
+                                    .font(.system(size: 12)).foregroundColor(Color(white: 0.55)).padding(12)
+                            }
                         }
-                        .buttonStyle(.plain)
-                    }
-                    Divider().background(Color(white: 0.2))
-                    commandRow(title: "Simpan file aktif (Cmd+S)") {
-                        fileStore.saveActiveTab(); isPresented = false
-                    }
-                    commandRow(title: "Buka Settings 9router (Cmd+,)") {
-                        NotificationCenter.default.post(name: .openSettings, object: nil)
-                        isPresented = false
-                    }
-                    commandRow(title: "Toggle Terminal — Coming Soon") {
-                        NotificationCenter.default.post(name: .toggleTerminal, object: nil)
-                        isPresented = false
-                    }
-                    if filteredFiles.isEmpty {
-                        Text("Tidak ada file yang cocok.")
-                            .font(.system(size: 12)).foregroundColor(Color(white: 0.55)).padding(12)
+                        ForEach(Array(filteredFiles.prefix(20).enumerated()), id: \.element.id) { idx, file in
+                            Button {
+                                fileStore.openFile(file)
+                                isPresented = false
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: file.iconName).font(.system(size: 12)).foregroundColor(.blue)
+                                    Text(file.name).font(.system(size: 13)).foregroundColor(.white)
+                                    Spacer()
+                                    Text(file.url.deletingLastPathComponent().lastPathComponent)
+                                        .font(.system(size: 11)).foregroundColor(Color(white: 0.5))
+                                }
+                                .padding(.horizontal, 12).padding(.vertical, 8)
+                                .background(idx == selectedIndex ? Color(hex: 0x37373D) : Color.clear)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        if filteredFiles.isEmpty, !isCommandMode {
+                            Text("Tidak ada file yang cocok.")
+                                .font(.system(size: 12)).foregroundColor(Color(white: 0.55)).padding(12)
+                        }
                     }
                 }
             }
@@ -82,12 +288,41 @@ struct CommandPalette: View {
         .cornerRadius(10)
         .shadow(radius: 24)
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(white: 0.25), lineWidth: 1))
+        .onAppear { queryFocused = true }
     }
 
-    private func commandRow(title: String, action: @escaping () -> Void) -> some View {
+    private var goToLineSection: some View {
+        Group {
+            if let tab = fileStore.activeTab, !tab.isImage {
+                if let line = goToLineNumber {
+                    let totalLines = max(1, tab.content.components(separatedBy: "\n").count)
+                    Button { jumpToLine(line) } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.down.to.line").font(.system(size: 12)).foregroundColor(.blue)
+                            Text("Go to Line \(line) — \(tab.file.name) (\(totalLines) baris)")
+                                .font(.system(size: 13)).foregroundColor(.white)
+                            Spacer()
+                            Text("Enter ↵").font(.system(size: 11)).foregroundColor(Color(white: 0.5))
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Text("Ketik nomor baris, contoh: :12 — Enter untuk lompat.")
+                        .font(.system(size: 12)).foregroundColor(Color(white: 0.55)).padding(12)
+                }
+            } else {
+                Text("Tidak ada file teks aktif untuk Go to Line.")
+                    .font(.system(size: 12)).foregroundColor(Color(white: 0.55)).padding(12)
+            }
+        }
+    }
+
+    private func commandRow(title: String, icon: String = "chevron.right", action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
-                Image(systemName: "chevron.right").font(.system(size: 11)).foregroundColor(Color(white: 0.5))
+                Image(systemName: icon).font(.system(size: 11)).foregroundColor(Color(white: 0.5))
                 Text(title).font(.system(size: 13)).foregroundColor(.white)
                 Spacer()
             }
@@ -96,4 +331,12 @@ struct CommandPalette: View {
         }
         .buttonStyle(.plain)
     }
+}
+
+/// Notification names owned by the Command Palette (defined once, here).
+/// - `.openFolderPicker`: Sidebar listens and presents its DocumentPicker.
+/// - `.toggleAIPanel`: ContentView listens and toggles `showAIPanel`.
+extension Notification.Name {
+    static let openFolderPicker = Notification.Name("CodePad.openFolderPicker")
+    static let toggleAIPanel = Notification.Name("CodePad.toggleAIPanel")
 }

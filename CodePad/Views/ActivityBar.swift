@@ -5,7 +5,7 @@ import SwiftUI
 /// Extensions TIDAK ada di v0.1 — pindah ke roadmap berikutnya. Ikonnya disisakan
 /// abu-abu non-aktif bertuliskan "Soon", tanpa sistem extension sama sekali.
 enum ActivityItem: String, CaseIterable, Identifiable {
-    case explorer, search, sourceControl, ai
+    case explorer, search, sourceControl, ai, extensions
     var id: String { rawValue }
     var icon: String {
         switch self {
@@ -13,6 +13,7 @@ enum ActivityItem: String, CaseIterable, Identifiable {
         case .search: return "magnifyingglass"
         case .sourceControl: return "arrow.triangle.branch"
         case .ai: return "sparkles"
+        case .extensions: return "square.stack.3d.up"
         }
     }
     var label: String {
@@ -21,6 +22,7 @@ enum ActivityItem: String, CaseIterable, Identifiable {
         case .search: return "Search"
         case .sourceControl: return "Source Control"
         case .ai: return "AI Agent"
+        case .extensions: return "Extensions"
         }
     }
 }
@@ -54,21 +56,8 @@ struct ActivityBar: View {
                 .buttonStyle(.plain)
                 .help(item.label)
             }
-            // Extensions — v0.1: ikon abu-abu non-aktif, "Soon" (roadmap berikutnya).
-            // Sengaja disabled: tidak ada sistem extension di v0.1.
-            VStack(spacing: 1) {
-                Image(systemName: "square.stack.3d.up")
-                    .font(.system(size: 20))
-                    .foregroundColor(Color(white: 0.3))
-                    .frame(width: 48, height: 32)
-                Text("Soon")
-                    .font(.system(size: 8, weight: .semibold))
-                    .foregroundColor(Color(white: 0.35))
-            }
-            .frame(width: 48, height: 48)
-            .help("Extensions — Coming Soon (roadmap berikutnya)")
-            .disabled(true)
-
+            // v1.0: Extensions adalah item Activity Bar biasa (panel
+            // ExtensionsView) — ikonnya ikut loop ForEach di atas.
             Spacer()
             Button {
                 // Settings — opens the Settings sheet via notification.

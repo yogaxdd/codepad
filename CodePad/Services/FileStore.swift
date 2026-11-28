@@ -1,6 +1,15 @@
 import Foundation
 import Combine
 
+/// Satu entri folder di daftar Recent (B8). Hanya simpan nama + path
+/// string — BUKAN bookmark security-scoped (hanya bookmark folder
+/// terakhir yang disimpan, di `bookmarkKey`).
+struct RecentFolder: Identifiable, Codable, Hashable {
+    var id: String { path }
+    let name: String
+    let path: String
+}
+
 /// Local file system for CodePad v0.2.
 /// Root default = app sandbox Documents folder, TAPI bisa diganti lewat
 /// "Open Folder…" — folder apa pun yang dipilih pengguna dari Files app
@@ -36,8 +45,17 @@ final class FileStore: ObservableObject {
     /// Folder eksternal yang sedang diakses (security-scoped). Nil kalau
     /// root = Documents. Harus di-stop sebelum diganti / ditutup.
     private var scopedFolderURL: URL?
+    /// File single (di luar root, dari Open File… B6) yang sedang diakses
+    /// security-scoped. Akses dilepas saat tab-nya ditutup.
+    private var scopedSingleFileURLs: Set<URL> = []
+
+    /// Folder terakhir yang dibuka (B8) — max 5, terbaru di depan.
+    @Published var recentFolders: [RecentFolder] = []
 
     private static let bookmarkKey = "codepad.folderBookmark"
+    private static let recentFoldersKey = "codepad.recentFolders"
+    private static let openTabsKey = "codepad.openTabs"
+    private static let maxRecentFolders = 5
     /// Kedalaman maksimum tree Explorer — melindungi dari folder yang
     /// sangat dalam / symlink loop yang bikin UI freeze.
     private static let maxTreeDepth = 8
@@ -58,6 +76,7 @@ final class FileStore: ObservableObject {
             self.autoSaveEnabled = UserDefaults.standard.bool(forKey: Self.autoSaveKey)
         }
         self.rootURL = Self.documentsURL
+        loadRecentFolders()
         // Coba pulihkan folder yang terakhir dibuka (bookmark).
         // Kalau gagal / tidak ada bookmark → fallback ke Documents.
         if !restoreOpenedFolder() {
@@ -67,11 +86,16 @@ final class FileStore: ObservableObject {
             seedSampleFilesIfNeeded()
         }
         refresh()
+        // B9: buka lagi tab yang terbuka saat app terakhir ditutup.
+        restoreOpenTabs()
     }
 
     deinit {
         autoSaveWorkItem?.cancel()
         scopedFolderURL?.stopAccessingSecurityScopedResource()
+        for url in scopedSingleFileURLs {
+            url.stopAccessingSecurityScopedResource()
+        }
     }
 
     var activeTab: EditorTab? {
@@ -135,6 +159,11 @@ final class FileStore: ObservableObject {
         isExternalFolder = !isSameURL(url, Self.documentsURL)
         // Jangan seed sample ke folder orang — sample hanya untuk Documents.
         refresh()
+        // B8: catat ke Recent. B9: tab lama sudah ditutup di atas, jadi
+        // persist di sini menyimpan daftar kosong (tab folder lama tidak
+        // boleh kembali saat restart).
+        recordRecentFolder(url: url)
+        persistOpenTabs()
     }
 
     /// Pulihkan folder terakhir dari bookmark UserDefaults.
@@ -169,6 +198,8 @@ final class FileStore: ObservableObject {
                     UserDefaults.standard.set(fresh, forKey: Self.bookmarkKey)
                 }
             }
+            // B8: folder hasil restore tetap masuk daftar Recent.
+            recordRecentFolder(url: url)
             return true
         } catch {
             UserDefaults.standard.removeObject(forKey: Self.bookmarkKey)
@@ -187,6 +218,8 @@ final class FileStore: ObservableObject {
         isExternalFolder = false
         seedSampleFilesIfNeeded()
         refresh()
+        // B9: semua tab sudah ditutup di atas → persist daftar kosong.
+        persistOpenTabs()
     }
 
     private func stopScopedAccess() {
@@ -199,23 +232,57 @@ final class FileStore: ObservableObject {
     }
 
     private func closeAllTabs() {
+        // Lepas akses security-scoped file single (B6) yang tab-nya ikut
+        // tertutup — jangan biarkan akses menggantung tanpa tab.
+        for url in scopedSingleFileURLs {
+            url.stopAccessingSecurityScopedResource()
+        }
+        scopedSingleFileURLs.removeAll()
         openTabs.removeAll()
         activeTabID = nil
     }
 
     private func saveAllDirtyTabs() {
         for var tab in openTabs where tab.isDirty && !tab.isImage {
-            do {
-                try tab.content.write(to: tab.file.url, atomically: true, encoding: .utf8)
+            // writeTabContent menangani fallback copy untuk tab single-file
+            // yang aksesnya sudah habis (B6).
+            if writeTabContent(tab) {
                 tab.isDirty = false
                 if let idx = openTabs.firstIndex(where: { $0.id == tab.id }) {
                     openTabs[idx] = tab
                 }
-            } catch {
-                // Jangan gagalkan open/close folder gara-gara satu file
-                // tidak bisa disimpan — catat saja.
-                lastError = "Gagal menyimpan \(tab.file.name): \(error.localizedDescription)"
             }
+        }
+    }
+
+    /// Tulis isi tab ke file aslinya. Return true kalau berhasil.
+    /// Tab single-file (B6, di luar root): kalau write gagal karena akses
+    /// security-scoped sudah habis, simpan copy ke rootURL dengan nama yang
+    /// sama supaya ketikan tidak hilang, dan jelaskan lewat lastError.
+    @discardableResult
+    private func writeTabContent(_ tab: EditorTab) -> Bool {
+        do {
+            try tab.content.write(to: tab.file.url, atomically: true, encoding: .utf8)
+            return true
+        } catch {
+            if scopedSingleFileURLs.contains(tab.file.url) {
+                let fallback = rootURL.appendingPathComponent(tab.file.name)
+                if !FileManager.default.fileExists(atPath: fallback.path) {
+                    do {
+                        try tab.content.write(to: fallback, atomically: true, encoding: .utf8)
+                        lastError = "Akses ke \(tab.file.name) sudah habis — disimpan sebagai copy di \(rootName)."
+                        refresh()
+                        return true
+                    } catch {
+                        // Jatuh ke lastError umum di bawah.
+                    }
+                } else {
+                    lastError = "Gagal menyimpan \(tab.file.name) (akses habis) dan copy \(tab.file.name) sudah ada di \(rootName)."
+                    return false
+                }
+            }
+            lastError = "Gagal menyimpan \(tab.file.name): \(error.localizedDescription)"
+            return false
         }
     }
 
@@ -289,6 +356,7 @@ final class FileStore: ObservableObject {
             let tab = EditorTab(file: item, content: content)
             openTabs.append(tab)
             activeTabID = tab.id
+            persistOpenTabs()
         } catch {
             // Fallback: teks non-UTF-8 (mis. Latin-1) tanpa byte NUL.
             if let data = try? Data(contentsOf: item.url),
@@ -297,6 +365,7 @@ final class FileStore: ObservableObject {
                 let tab = EditorTab(file: item, content: content)
                 openTabs.append(tab)
                 activeTabID = tab.id
+                persistOpenTabs()
                 return
             }
             // File biner / belum ter-download dari iCloud / permission:
@@ -312,16 +381,14 @@ final class FileStore: ObservableObject {
         // kosong, menimpanya akan menghapus file gambar.
         guard !tab.isImage else { return }
         guard var current = openTabs.first(where: { $0.id == tab.id }) else { return }
-        do {
-            // Menulis langsung ke file asli di folder yang dibuka
-            // (Documents atau folder eksternal) — bukan copy.
-            try current.content.write(to: current.file.url, atomically: true, encoding: .utf8)
+        // Menulis langsung ke file asli di folder yang dibuka
+        // (Documents atau folder eksternal) — bukan copy. writeTabContent
+        // menangani fallback copy untuk tab single-file (B6).
+        if writeTabContent(current) {
             current.isDirty = false
             if let idx = openTabs.firstIndex(where: { $0.id == tab.id }) {
                 openTabs[idx] = current
             }
-        } catch {
-            lastError = "Gagal menyimpan \(current.file.name): \(error.localizedDescription)"
         }
     }
 
@@ -406,6 +473,9 @@ final class FileStore: ObservableObject {
         autoSaveWorkItem?.cancel()
         openTabs.removeAll { $0.id == tab.id }
         if activeTabID == tab.id { activeTabID = openTabs.last?.id }
+        // B6: lepas akses security-scoped file single yang tab-nya ditutup.
+        releaseSingleFileAccess(for: tab.file.url)
+        persistOpenTabs()
     }
 
     // MARK: - Create / delete
@@ -413,14 +483,14 @@ final class FileStore: ObservableObject {
     // folder eksternal yang sedang dibuka, bukan hardcode Documents.
 
     @discardableResult
-    func createFile(named name: String, in folder: URL? = nil) -> Bool {
+    func createFile(named name: String, in folder: URL? = nil, content: String = "") -> Bool {
         let dir = folder ?? rootURL
         let url = dir.appendingPathComponent(name)
         guard !FileManager.default.fileExists(atPath: url.path) else {
             lastError = "File \(name) sudah ada."; return false
         }
         do {
-            try "".write(to: url, atomically: true, encoding: .utf8)
+            try content.write(to: url, atomically: true, encoding: .utf8)
             refresh()
             return true
         } catch {
@@ -456,6 +526,248 @@ final class FileStore: ObservableObject {
             refresh()
         } catch {
             lastError = error.localizedDescription
+        }
+    }
+
+    // MARK: - Open File (satu file, B6)
+
+    /// Buka SATU file dari UIDocumentPicker (bisa di luar root).
+    /// Akses security-scoped dipertahankan di `scopedSingleFileURLs`
+    /// selama tab-nya terbuka; dilepas saat tab ditutup (closeTab).
+    /// Gambar/biner ditolak dengan lastError yang jelas (logika baca
+    /// sama seperti openFile: UTF-8, fallback Latin-1 tanpa byte NUL).
+    func openSingleFile(url: URL) {
+        if let existing = openTabs.first(where: { $0.file.url == url }) {
+            activeTabID = existing.id
+            return
+        }
+        let fm = FileManager.default
+        guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey]),
+              values.isDirectory == false,
+              fm.fileExists(atPath: url.path) else {
+            lastError = "File tidak bisa dibuka: \(url.lastPathComponent)"
+            return
+        }
+        let item = FileItem(url: url, name: url.lastPathComponent,
+                            isDirectory: false, children: nil)
+        guard !item.isImage else {
+            lastError = "Gambar tidak bisa dibuka lewat Open File (hanya file teks): \(item.name)"
+            return
+        }
+        let scoped = url.startAccessingSecurityScopedResource()
+        if scoped { scopedSingleFileURLs.insert(url) }
+        do {
+            let content = try String(contentsOf: url, encoding: .utf8)
+            let tab = EditorTab(file: item, content: content)
+            openTabs.append(tab)
+            activeTabID = tab.id
+        } catch {
+            if let data = try? Data(contentsOf: url),
+               !data.prefix(8192).contains(0),
+               let content = String(data: data, encoding: .isoLatin1) {
+                let tab = EditorTab(file: item, content: content)
+                openTabs.append(tab)
+                activeTabID = tab.id
+                return
+            }
+            // Gagal dibuka: jangan biarkan akses menggantung.
+            if scoped {
+                scopedSingleFileURLs.remove(url)
+                url.stopAccessingSecurityScopedResource()
+            }
+            lastError = "File biner, tidak bisa dibuka sebagai teks: \(item.name)"
+        }
+    }
+
+    /// Lepas akses security-scoped satu file single (B6). Tidak stop kalau
+    /// masih ada tab lain yang memakai URL yang sama.
+    private func releaseSingleFileAccess(for url: URL) {
+        guard !openTabs.contains(where: { $0.file.url == url }) else { return }
+        if scopedSingleFileURLs.contains(url) {
+            scopedSingleFileURLs.remove(url)
+            url.stopAccessingSecurityScopedResource()
+        }
+    }
+
+    // MARK: - Rename / Duplicate (B5)
+
+    /// Rename file/folder. Tab yang terbuka dan menunjuk file lama (atau
+    /// file di dalam folder lama) ikut pindah ke URL baru — isi dan
+    /// status dirty dipertahankan. Nama tujuan yang sudah ada ditolak
+    /// lewat lastError, tidak crash.
+    func renameItem(_ item: FileItem, to newName: String) {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != item.name else { return }
+        guard !trimmed.contains("/") else {
+            lastError = "Nama tidak boleh mengandung \"/\"."; return
+        }
+        let newURL = item.url.deletingLastPathComponent().appendingPathComponent(trimmed)
+        guard !FileManager.default.fileExists(atPath: newURL.path) else {
+            lastError = "Sudah ada file bernama \(trimmed)."; return
+        }
+        do {
+            try FileManager.default.moveItem(at: item.url, to: newURL)
+            // Pindahkan tab yang menunjuk file lama / isi folder lama.
+            let oldPath = item.url.standardizedFileURL.path
+            let newPath = newURL.standardizedFileURL.path
+            for idx in openTabs.indices {
+                let tabPath = openTabs[idx].file.url.standardizedFileURL.path
+                guard tabPath == oldPath || tabPath.hasPrefix(oldPath + "/") else { continue }
+                let suffix = String(tabPath.dropFirst(oldPath.count))
+                let updatedURL = URL(fileURLWithPath: newPath + suffix)
+                let old = openTabs[idx]
+                let newItem = FileItem(url: updatedURL, name: updatedURL.lastPathComponent,
+                                       isDirectory: old.file.isDirectory,
+                                       children: old.file.children)
+                openTabs[idx] = EditorTab(id: old.id, file: newItem, content: old.content,
+                                          isImage: old.isImage, fileSize: old.fileSize,
+                                          isDirty: old.isDirty,
+                                          cursorLine: old.cursorLine,
+                                          cursorColumn: old.cursorColumn)
+                // Tab single-file ikut pindah URL aksesnya (best-effort;
+                // kalau write ke path baru gagal, saveTab pakai fallback).
+                if scopedSingleFileURLs.contains(old.file.url) {
+                    scopedSingleFileURLs.remove(old.file.url)
+                    scopedSingleFileURLs.insert(updatedURL)
+                }
+            }
+            refresh()
+            persistOpenTabs()
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    /// Duplikasi file/folder ke "<nama> copy.<ext>" ("copy 2", "copy 3",
+    /// … kalau sudah ada). Folder di-copy rekursif oleh FileManager.
+    func duplicateItem(_ item: FileItem) {
+        let fm = FileManager.default
+        let parent = item.url.deletingLastPathComponent()
+        let base = item.url.deletingPathExtension().lastPathComponent
+        let ext = item.url.pathExtension
+        var n = 1
+        var candidate: String
+        repeat {
+            candidate = n == 1
+                ? (ext.isEmpty ? "\(base) copy" : "\(base) copy.\(ext)")
+                : (ext.isEmpty ? "\(base) copy \(n)" : "\(base) copy \(n).\(ext)")
+            n += 1
+        } while fm.fileExists(atPath: parent.appendingPathComponent(candidate).path)
+        do {
+            try fm.copyItem(at: item.url, to: parent.appendingPathComponent(candidate))
+            refresh()
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    // MARK: - Open Recent (B8)
+
+    private func loadRecentFolders() {
+        guard let data = UserDefaults.standard.data(forKey: Self.recentFoldersKey),
+              let decoded = try? JSONDecoder().decode([RecentFolder].self, from: data) else { return }
+        recentFolders = decoded
+    }
+
+    /// Catat folder ke Recent: terbaru di depan, dedup per path, max 5.
+    private func recordRecentFolder(url: URL) {
+        let path = url.standardizedFileURL.path
+        let name = url.lastPathComponent.isEmpty ? "Documents" : url.lastPathComponent
+        recentFolders.removeAll { $0.path == path }
+        recentFolders.insert(RecentFolder(name: name, path: path), at: 0)
+        if recentFolders.count > Self.maxRecentFolders {
+            recentFolders = Array(recentFolders.prefix(Self.maxRecentFolders))
+        }
+        if let data = try? JSONEncoder().encode(recentFolders) {
+            UserDefaults.standard.set(data, forKey: Self.recentFoldersKey)
+        }
+    }
+
+    /// Buka lagi folder dari daftar Recent. Return true kalau berhasil.
+    /// Kalau gagal (bookmark tidak valid / izin habis), set lastError dan
+    /// return false — pemanggil membuka DocumentPicker. Tidak pernah crash.
+    /// Tidak menyimpan bookmark per recent — hanya bookmark terakhir
+    /// (folder yang sedang aktif) yang dipakai.
+    @discardableResult
+    func openRecentFolder(_ recent: RecentFolder) -> Bool {
+        let url = URL(fileURLWithPath: recent.path)
+        let fm = FileManager.default
+        // 1) Documents — selalu bisa dibuka, tanpa scoped access.
+        if isSameURL(url, Self.documentsURL) {
+            closeFolder()
+            return true
+        }
+        // 2) Sudah jadi root aktif.
+        if isSameURL(url, rootURL) { return true }
+        // 3) Folder yang bookmark-nya masih tersimpan, atau subfoldernya:
+        //    resolve bookmark, lalu turunkan path relatif dari bookmark
+        //    supaya URL hasil turunan tetap security-scoped.
+        if let data = UserDefaults.standard.data(forKey: Self.bookmarkKey) {
+            var isStale = false
+            if let bookmarkURL = try? URL(resolvingBookmarkData: data, options: [],
+                                          relativeTo: nil, bookmarkDataIsStale: &isStale) {
+                let bookmarkPath = bookmarkURL.standardizedFileURL.path
+                let recentPath = url.standardizedFileURL.path
+                if recentPath == bookmarkPath || recentPath.hasPrefix(bookmarkPath + "/") {
+                    let relative = String(recentPath.dropFirst(bookmarkPath.count))
+                        .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                    var target = bookmarkURL
+                    if !relative.isEmpty {
+                        for part in relative.split(separator: "/") {
+                            target.appendPathComponent(String(part))
+                        }
+                    }
+                    if fm.fileExists(atPath: target.path) {
+                        openFolder(url: target)
+                        return true
+                    }
+                }
+            }
+        }
+        // 4) Folder sandbox lain (mis. subfolder Documents) — coba langsung;
+        //    openFolder menangani startAccessing yang gagal untuk folder
+        //    sandbox (tetap bisa dipakai tanpa scoped access).
+        if url.path.hasPrefix(Self.documentsURL.standardizedFileURL.path + "/"),
+           fm.fileExists(atPath: url.path) {
+            openFolder(url: url)
+            return true
+        }
+        lastError = "Folder tidak bisa dibuka lagi, pilih ulang lewat Open Folder…"
+        return false
+    }
+
+    // MARK: - Session restore (B9)
+
+    /// Simpan daftar tab terbuka (path file, hanya tab teks non-gambar yang
+    /// URL-nya di bawah rootURL) ke UserDefaults. Dipanggil setiap kali
+    /// openFile/closeTab/openFolder/closeFolder — openFolder/closeFolder
+    /// memanggilnya SETELAH closeAllTabs supaya daftar yang tersimpan
+    /// kosong dan tab folder lama tidak kembali saat restart.
+    private func persistOpenTabs() {
+        let rootPath = rootURL.standardizedFileURL.path
+        let paths = openTabs
+            .filter { !$0.isImage && $0.file.url.standardizedFileURL.path.hasPrefix(rootPath + "/") }
+            .map { $0.file.url.path }
+        UserDefaults.standard.set(paths, forKey: Self.openTabsKey)
+    }
+
+    /// Buka kembali tab-tab dari sesi sebelumnya (dipanggil init setelah
+    /// refresh()). File yang sudah tidak ada di disk / bukan teks /
+    /// di luar root dilewati diam-diam, tanpa lastError.
+    private func restoreOpenTabs() {
+        guard let paths = UserDefaults.standard.stringArray(forKey: Self.openTabsKey) else { return }
+        let rootPath = rootURL.standardizedFileURL.path
+        for path in paths {
+            let url = URL(fileURLWithPath: path)
+            guard url.standardizedFileURL.path.hasPrefix(rootPath + "/"),
+                  FileManager.default.fileExists(atPath: url.path) else { continue }
+            let item = FileItem(url: url, name: url.lastPathComponent,
+                                isDirectory: false, children: nil)
+            // Lewati diam-diam: gambar dan file biner (byte NUL di awal).
+            guard !item.isImage else { continue }
+            if let data = try? Data(contentsOf: url),
+               data.prefix(8192).contains(0) { continue }
+            openFile(item)
         }
     }
 

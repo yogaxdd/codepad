@@ -1,0 +1,56 @@
+import Foundation
+import Combine
+
+/// Editor preferences (v1.0): word wrap, minimap, font size, theme.
+/// Values live in UserDefaults and apply live to Monaco via
+/// MonacoWebView (which reads `EditorSettings.shared` on every update).
+/// Singleton — views read `EditorSettings.shared` directly, no
+/// @StateObject injection from CodePadApp.
+final class EditorSettings: ObservableObject {
+    static let shared = EditorSettings()
+
+    /// Tema Monaco yang didukung: bawaan "vs-dark" / "vs" + custom
+    /// "monokai" / "solarized-dark" (didefinisikan di monaco.html).
+    static let supportedThemes = ["vs-dark", "vs", "monokai", "solarized-dark"]
+    static let defaultTheme = "vs-dark"
+
+    static let minFontSize = 12
+    static let maxFontSize = 18
+
+    @Published var wordWrap: Bool {
+        didSet { UserDefaults.standard.set(wordWrap, forKey: "codepad.editor.wordWrap") }
+    }
+    @Published var showMinimap: Bool {
+        didSet { UserDefaults.standard.set(showMinimap, forKey: "codepad.editor.minimap") }
+    }
+    @Published var fontSize: Int {
+        didSet {
+            // Clamp 12...18. Menulis dari dalam didSet sendiri TIDAK
+            // memicu didSet lagi (Swift), jadi tidak ada rekursi.
+            fontSize = min(Self.maxFontSize, max(Self.minFontSize, fontSize))
+            UserDefaults.standard.set(fontSize, forKey: "codepad.editor.fontSize")
+        }
+    }
+    @Published var themeId: String {
+        didSet {
+            // Tema tak dikenal (mis. dari versi lama) -> fallback vs-dark.
+            if !Self.supportedThemes.contains(themeId) { themeId = Self.defaultTheme }
+            UserDefaults.standard.set(themeId, forKey: "codepad.editor.theme")
+        }
+    }
+
+    private init() {
+        let defaults = UserDefaults.standard
+        // Bool default true: UserDefaults.bool mengembalikan false kalau
+        // key belum ada, jadi cek object(forKey:) dulu (pola AISettings).
+        self.wordWrap = defaults.object(forKey: "codepad.editor.wordWrap") == nil
+            ? true : defaults.bool(forKey: "codepad.editor.wordWrap")
+        self.showMinimap = defaults.object(forKey: "codepad.editor.minimap") == nil
+            ? true : defaults.bool(forKey: "codepad.editor.minimap")
+        let storedSize = defaults.integer(forKey: "codepad.editor.fontSize")
+        self.fontSize = defaults.object(forKey: "codepad.editor.fontSize") == nil
+            ? 14 : min(Self.maxFontSize, max(Self.minFontSize, storedSize))
+        let storedTheme = defaults.string(forKey: "codepad.editor.theme") ?? Self.defaultTheme
+        self.themeId = Self.supportedThemes.contains(storedTheme) ? storedTheme : Self.defaultTheme
+    }
+}

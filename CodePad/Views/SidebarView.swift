@@ -1,4 +1,81 @@
 import SwiftUI
+import UIKit
+
+/// Template isi file baru (B7) — starter yang benar, bukan Lorem.
+private enum FileTemplate: String, CaseIterable, Identifiable {
+    case empty = "Kosong"
+    case swift = "Swift"
+    case javascript = "JavaScript"
+    case python = "Python"
+    case html = "HTML"
+    case markdown = "Markdown"
+    case json = "JSON"
+
+    var id: String { rawValue }
+
+    var content: String {
+        switch self {
+        case .empty:
+            return ""
+        case .swift:
+            return """
+            import Foundation
+
+            func greet(name: String) -> String {
+                return "Halo, \\(name)!"
+            }
+
+            print(greet(name: "Yoga"))
+            """
+        case .javascript:
+            return """
+            function greet(name) {
+              return `Halo, ${name}!`;
+            }
+
+            console.log(greet("Yoga"));
+            """
+        case .python:
+            return """
+            def greet(name):
+                return f"Halo, {name}!"
+
+            if __name__ == "__main__":
+                print(greet("Yoga"))
+            """
+        case .html:
+            return """
+            <!DOCTYPE html>
+            <html lang="id">
+            <head>
+              <meta charset="UTF-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1.0">
+              <title>CodePad</title>
+            </head>
+            <body>
+              <h1>Halo dari CodePad!</h1>
+            </body>
+            </html>
+            """
+        case .markdown:
+            return """
+            # Judul
+
+            Tulis catatanmu di sini.
+
+            - Poin pertama
+            - Poin kedua
+            """
+        case .json:
+            return """
+            {
+              "name": "CodePad",
+              "version": "1.0.0"
+            }
+            """
+        }
+    }
+}
 
 /// VS Code Side Bar — 260pt, #252526. Switches content by Activity Bar item.
 /// v0.1: Explorer is fully functional (local files). Search / Source Control
@@ -10,6 +87,8 @@ struct SidebarView: View {
     @State private var showingNewFileAlert = false
     @State private var showingNewFolderAlert = false
     @State private var showingDocumentPicker = false
+    @State private var showingSingleFilePicker = false
+    @State private var selectedTemplate: FileTemplate = .empty
     @State private var newName = ""
     @State private var expandedFolders: Set<UUID> = []
     @State private var searchText = ""
@@ -30,7 +109,12 @@ struct SidebarView: View {
                         Image(systemName: "folder").font(.system(size: 13))
                     }
                     .help("Open Folder… — buka folder proyek dari Files")
-                    Button { newName = ""; showingNewFileAlert = true } label: {
+                    // Open File… (B6) — buka satu file, bisa dari luar root.
+                    Button { showingSingleFilePicker = true } label: {
+                        Image(systemName: "doc").font(.system(size: 13))
+                    }
+                    .help("Open File… — buka satu file dari Files")
+                    Button { newName = ""; selectedTemplate = .empty; showingNewFileAlert = true } label: {
                         Image(systemName: "doc.badge.plus").font(.system(size: 13))
                     }
                     Button { newName = ""; showingNewFolderAlert = true } label: {
@@ -59,13 +143,26 @@ struct SidebarView: View {
                     .font(.system(size: 12))
                     .foregroundColor(Color(white: 0.6))
                     .padding()
+            case .extensions:
+                ExtensionsView()
             }
         }
         .frame(width: 260)
         .background(Color(hex: 0x252526))
         .alert("File baru", isPresented: $showingNewFileAlert) {
             TextField("nama.swift", text: $newName)
-            Button("Buat") { if !newName.isEmpty { fileStore.createFile(named: newName) } }
+            // Template isi file (B7) — Menu picker di dalam alert.
+            Picker("Template", selection: $selectedTemplate) {
+                ForEach(FileTemplate.allCases) { template in
+                    Text(template.rawValue).tag(template)
+                }
+            }
+            .pickerStyle(.menu)
+            Button("Buat") {
+                if !newName.isEmpty {
+                    fileStore.createFile(named: newName, content: selectedTemplate.content)
+                }
+            }
             Button("Batal", role: .cancel) {}
         }
         .alert("Folder baru", isPresented: $showingNewFolderAlert) {
@@ -76,6 +173,16 @@ struct SidebarView: View {
         .sheet(isPresented: $showingDocumentPicker) {
             DocumentPicker()
                 .environmentObject(fileStore)
+        }
+        .sheet(isPresented: $showingSingleFilePicker) {
+            SingleFilePicker()
+                .environmentObject(fileStore)
+        }
+        // Command Palette (B6 tambahan): buka Open Folder… lewat notifikasi.
+        // `.openFolderPicker` didefinisikan sekali di CommandPalette.swift —
+        // jangan didefinisikan ulang di sini (duplicate symbol).
+        .onReceive(NotificationCenter.default.publisher(for: .openFolderPicker)) { _ in
+            showingDocumentPicker = true
         }
     }
 
@@ -102,6 +209,43 @@ struct SidebarView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             Divider().background(Color(white: 0.2))
+
+            // Recent (B8) — max 5 folder terakhir, tap = coba buka lagi.
+            // Kalau tidak bisa dibuka, FileStore set lastError dan Sidebar
+            // membuka DocumentPicker.
+            if !fileStore.recentFolders.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("RECENT")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(Color(white: 0.55))
+                        .padding(.horizontal, 12)
+                        .padding(.top, 8)
+                        .padding(.bottom, 4)
+                    ForEach(fileStore.recentFolders) { recent in
+                        Button {
+                            if !fileStore.openRecentFolder(recent) {
+                                showingDocumentPicker = true
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "folder.fill")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(.yellow)
+                                Text(recent.name)
+                                    .font(.system(size: 12))
+                                    .foregroundColor(.white)
+                                    .lineLimit(1)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                Divider().background(Color(white: 0.2))
+            }
 
             if !fileStore.isExternalFolder {
                 Text("Buka folder proyek dari Files (iCloud, On My iPad, Working Copy, USB) lewat tombol Open Folder… di atas.")
@@ -387,6 +531,8 @@ private struct ExplorerRow: View {
     let depth: Int
     @Binding var expanded: Set<UUID>
     @State private var showDeleteConfirm = false
+    @State private var showRenameAlert = false
+    @State private var renameName = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -418,9 +564,25 @@ private struct ExplorerRow: View {
             }
             .buttonStyle(.plain)
             .contextMenu {
+                Button { renameName = item.name; showRenameAlert = true } label: {
+                    Label("Rename", systemImage: "pencil")
+                }
+                Button { fileStore.duplicateItem(item) } label: {
+                    Label("Duplicate", systemImage: "doc.on.doc")
+                }
+                Button { UIPasteboard.general.string = item.url.path } label: {
+                    Label("Copy Path", systemImage: "doc.on.clipboard")
+                }
                 Button(role: .destructive) { showDeleteConfirm = true } label: {
                     Label("Hapus", systemImage: "trash")
                 }
+            }
+            .alert("Rename \(item.name)", isPresented: $showRenameAlert) {
+                TextField("Nama baru", text: $renameName)
+                Button("Rename") {
+                    if !renameName.isEmpty { fileStore.renameItem(item, to: renameName) }
+                }
+                Button("Batal", role: .cancel) {}
             }
             .alert("Hapus \(item.name)?", isPresented: $showDeleteConfirm) {
                 Button("Hapus", role: .destructive) { fileStore.deleteItem(item) }
