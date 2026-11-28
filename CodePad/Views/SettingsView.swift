@@ -42,7 +42,7 @@ struct SettingsView: View {
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
                 Section(header: Text("Tentang")) {
-                    Text("CodePad v0.1 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). Bukan port literal codebase VS Code: extension host, debug, dan LSP penuh belum ada.")
+                    Text("CodePad v0.1.1 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v0.1.1: izinkan HTTP ke 9router (App Transport Security) + paksa fullscreen. Bukan port literal codebase VS Code: extension host, debug, dan LSP penuh belum ada.")
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
             }

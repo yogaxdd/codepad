@@ -31,6 +31,7 @@ struct ContentView: View {
             }
             StatusBar()
         }
+        .ignoresSafeArea(.all)
         .background(Color(hex: 0x1E1E1E))
         .overlay {
             if showCommandPalette {
