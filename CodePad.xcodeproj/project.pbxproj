@@ -15,6 +15,7 @@
 		C1B2C3D4E5F6000000000106 /* FileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000106 /* FileStore.swift */; };
 		C1B2C3D4E5F6000000000107 /* NineRouterService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000107 /* NineRouterService.swift */; };
 		C1B2C3D4E5F6000000000115 /* SearchService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000115 /* SearchService.swift */; };
+		C1B2C3D4E5F6000000000116 /* MarkdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000116 /* MarkdownView.swift */; };
 		C1B2C3D4E5F6000000000108 /* ActivityBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000108 /* ActivityBar.swift */; };
 		C1B2C3D4E5F6000000000109 /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000109 /* SidebarView.swift */; };
 		C1B2C3D4E5F600000000010A /* EditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F600000000010A /* EditorView.swift */; };
@@ -38,6 +39,7 @@
 		B1B2C3D4E5F6000000000106 /* FileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileStore.swift; sourceTree = "<group>"; };
 		B1B2C3D4E5F6000000000107 /* NineRouterService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NineRouterService.swift; sourceTree = "<group>"; };
 		B1B2C3D4E5F6000000000115 /* SearchService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchService.swift; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000000000116 /* MarkdownView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownView.swift; sourceTree = "<group>"; };
 		B1B2C3D4E5F6000000000108 /* ActivityBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBar.swift; sourceTree = "<group>"; };
 		B1B2C3D4E5F6000000000109 /* SidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarView.swift; sourceTree = "<group>"; };
 		B1B2C3D4E5F600000000010A /* EditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorView.swift; sourceTree = "<group>"; };
@@ -129,6 +131,7 @@
 				B1B2C3D4E5F600000000010F /* SettingsView.swift */,
 				B1B2C3D4E5F6000000000110 /* TerminalPanel.swift */,
 				B1B2C3D4E5F6000000000114 /* DocumentPicker.swift */,
+				B1B2C3D4E5F6000000000116 /* MarkdownView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -237,6 +240,7 @@
 				C1B2C3D4E5F600000000010F /* SettingsView.swift in Sources */,
 				C1B2C3D4E5F6000000000110 /* TerminalPanel.swift in Sources */,
 				C1B2C3D4E5F6000000000114 /* DocumentPicker.swift in Sources */,
+				C1B2C3D4E5F6000000000116 /* MarkdownView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -248,7 +252,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				INFOPLIST_FILE = CodePad/Info.plist;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -258,7 +262,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.1;
+				MARKETING_VERSION = 0.3.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yogaxdd.codepad;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;
@@ -272,7 +276,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				INFOPLIST_FILE = CodePad/Info.plist;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -282,7 +286,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.1;
+				MARKETING_VERSION = 0.3.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yogaxdd.codepad;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;

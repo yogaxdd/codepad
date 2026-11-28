@@ -62,7 +62,7 @@ struct SettingsView: View {
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
                 Section(header: Text("Tentang")) {
-                    Text("CodePad v0.3.1 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v0.3.1: fix ATS (hapus NSAllowsLocalNetworking yang membatalkan NSAllowsArbitraryLoads), konten tidak lagi menumpuk status bar (safe area dihormati), preview gambar, dan satu Monaco per tab supaya isi tab selalu benar. Bukan port literal codebase VS Code: extension host, debug, dan LSP penuh belum ada.")
+                    Text("CodePad v0.3.2 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v0.3.2: jawaban AI dirender sebagai Markdown (**tebal**, `kode`, blok ```, list) — bukan lagi teks mentah. Bukan port literal codebase VS Code: extension host, debug, dan LSP penuh belum ada.")
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
             }

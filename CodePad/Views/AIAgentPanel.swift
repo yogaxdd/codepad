@@ -93,10 +93,17 @@ struct AIAgentPanel: View {
                                 Text(m.role == "user" ? "Kamu" : "AI")
                                     .font(.system(size: 11, weight: .semibold))
                                     .foregroundColor(m.role == "user" ? .blue : .yellow)
-                                Text(m.text)
-                                    .font(.system(size: 13))
-                                    .foregroundColor(.white)
-                                    .textSelection(.enabled)
+                                // v0.3.2: jawaban AI dirender sebagai Markdown
+                                // (**tebal**, `kode`, blok ```, list) — bukan
+                                // lagi teks mentah dengan tanda ** dan `.
+                                if m.role == "assistant" {
+                                    MarkdownView(text: m.text)
+                                } else {
+                                    Text(m.text)
+                                        .font(.system(size: 13))
+                                        .foregroundColor(.white)
+                                        .textSelection(.enabled)
+                                }
                             }
                             .padding(10)
                             .frame(maxWidth: .infinity, alignment: .leading)
