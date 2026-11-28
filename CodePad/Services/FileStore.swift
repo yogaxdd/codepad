@@ -619,11 +619,18 @@ final class FileStore: ObservableObject {
                 let newItem = FileItem(url: updatedURL, name: updatedURL.lastPathComponent,
                                        isDirectory: old.file.isDirectory,
                                        children: old.file.children)
-                openTabs[idx] = EditorTab(id: old.id, file: newItem, content: old.content,
-                                          isImage: old.isImage, fileSize: old.fileSize,
-                                          isDirty: old.isDirty,
-                                          cursorLine: old.cursorLine,
-                                          cursorColumn: old.cursorColumn)
+                // EditorTab tidak punya init(id:) — memberwise init
+                // Swift tidak menerima argumen id di sini (build v1.0
+                // gagal "extra argument 'id'"). Buat tab baru (id baru)
+                // dan pindahkan activeTabID kalau tab lama sedang aktif.
+                let wasActive = activeTabID == old.id
+                let newTab = EditorTab(file: newItem, content: old.content,
+                                       isImage: old.isImage, fileSize: old.fileSize,
+                                       isDirty: old.isDirty,
+                                       cursorLine: old.cursorLine,
+                                       cursorColumn: old.cursorColumn)
+                openTabs[idx] = newTab
+                if wasActive { activeTabID = newTab.id }
                 // Tab single-file ikut pindah URL aksesnya (best-effort;
                 // kalau write ke path baru gagal, saveTab pakai fallback).
                 if scopedSingleFileURLs.contains(old.file.url) {
