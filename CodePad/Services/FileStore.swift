@@ -66,6 +66,10 @@ final class FileStore: ObservableObject {
     }
 
     // MARK: - Open Folder (v0.2)
+    // NOTE iOS: .withSecurityScope is macOS-only (unavailable in iOS, build
+    // v0.2 gagal karenanya). Di iOS bookmark dibuat tanpa opsi itu — URL
+    // hasil resolve tetap security-scoped karena asalnya dari DocumentPicker,
+    // dan startAccessingSecurityScopedResource() tetap wajib dipanggil.
 
     /// Buka folder dari UIDocumentPicker. Mulai akses security-scoped,
     /// simpan bookmark supaya bisa dipulihkan saat restart, ganti root,
@@ -100,7 +104,7 @@ final class FileStore: ObservableObject {
         if scoped {
             do {
                 let bookmark = try url.bookmarkData(
-                    options: [.withSecurityScope],
+                    options: [],
                     includingResourceValuesForKeys: nil, relativeTo: nil)
                 UserDefaults.standard.set(bookmark, forKey: Self.bookmarkKey)
             } catch {
@@ -125,7 +129,7 @@ final class FileStore: ObservableObject {
         var isStale = false
         do {
             let url = try URL(resolvingBookmarkData: data,
-                              options: [.withSecurityScope],
+                              options: [],
                               relativeTo: nil, bookmarkDataIsStale: &isStale)
             guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey]),
                   values.isDirectory == true,
@@ -142,7 +146,7 @@ final class FileStore: ObservableObject {
             // Bookmark basi: buat ulang supaya tidak basi lagi.
             if isStale {
                 if let fresh = try? url.bookmarkData(
-                    options: [.withSecurityScope],
+                    options: [],
                     includingResourceValuesForKeys: nil, relativeTo: nil) {
                     UserDefaults.standard.set(fresh, forKey: Self.bookmarkKey)
                 }
