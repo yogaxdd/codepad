@@ -806,7 +806,7 @@ final class FileStore: ObservableObject {
             - **Code Search** di Activity Bar (ikon kaca pembesar): cari +
               replace lintas file, lengkap dengan Aa / whole word / regex.
             - Atur 9router di panel AI (ikon sparkles) atau Settings (Cmd+,).
-            - Terminal masih Coming Soon — butuh server/laptop.
+            - Terminal (v1.2): panel bawah — Lokal = JS murni, Remote = Node/Python di VPS via codepad-runner.
             """),
             ("main.swift", """
             import Foundation

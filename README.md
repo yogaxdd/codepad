@@ -1,4 +1,4 @@
-# CodePad v1.1.0 — Clone Tampilan VS Code untuk iPad
+# CodePad v1.2.0 — Clone Tampilan VS Code untuk iPad
 
 **CodePad** adalah clone tampilan VS Code untuk iPad, ditulis dari nol di **SwiftUI + Monaco Editor**.
 Bukan port literal codebase VS Code — baca bagian "Jujur: apa yang di-port" di bawah sebelum berharap lebih.
@@ -38,6 +38,7 @@ Bukan port literal codebase VS Code — baca bagian "Jujur: apa yang di-port" di
 | **Status Bar lengkap (v1.0)** | ✅ Ukuran file, jumlah baris, kata + karakter (kalau Word Count aktif), Ln/Col, bahasa, UTF-8, **Saved / Unsaved** (check hijau / dot oranye). Di layar sempit, item nice-to-have disembunyikan supaya tidak meluber |
 | **Command Palette (v1.0)** | ✅ **Cmd+P** — cari file + 9 perintah nyata: Go to Line (`:12`), Toggle Word Wrap, Toggle Minimap, Change Theme, New File, Open Folder, Toggle AI Panel, Simpan, Buka Settings. Ketik `>` untuk mode perintah saja |
 | **Live Server (v1.1)** | ✅ **Go Live** — server HTTP lokal beneran (`NWListener`, Network framework) di `http://localhost:8080` (otomatis coba 8081–8085 kalau 8080 terpakai), melayani file statis dari folder yang dibuka. Tombol **Go Live** di tab bar saat file aktif `.html/.htm`, panel **preview kanan** (WKWebView) yang **reload otomatis saat file disimpan** (auto-save / Cmd+S / tap dot — berlaku juga untuk css/js/gambar di bawah root), toolbar preview (Refresh, Buka di Safari, Stop), indikator **● Live :8080** di Status Bar, perintah **Go Live / Stop Live Server** di Command Palette + menu Run (Cmd+Shift+L). File di luar root (Open File single) di-serve dari folder induk file itu. iOS akan minta izin **Local Network** saat pertama start — izinkan, kalau tidak server tetap jalan di localhost tapi Safari/perangkat lain mungkin tidak bisa terhubung |
+| **Terminal (v1.2)** | ✅ Panel bawah ala VS Code (ikon terminal di Status Bar / Command Palette / menu Run) — **dua lapis, jujur**: **Lokal (JS)** = JavaScript murni via JavaScriptCore di iPad (`console.log`, `print()`, hasil ekspresi ditampilkan; BUKAN Node — tanpa require/fs/npm, `.py` tidak jalan). **Remote (VPS)** = perintah shell + file `.js`/`.py` dikirim ke **codepad-runner** di VPS/laptop (folder `codepad-runner/` di repo, Python stdlib, port 20129, token `CODEPAD_TOKEN`), Node/Python beneran yang jalan di sana, output balik ke panel. Tombol **▶ Run** di tab bar untuk file `.js`/`.py` (Cmd+Shift+R), riwayat perintah (↑/↓, maks 50), `cd` dipertahankan server antar perintah, status runner (node/python) di header terminal, perintah `help`/`clear` bawaan. Settings → Terminal / Runner: mode, Runner URL (isi IP Tailscale VPS), Token, Tes runner |
 | GitHub Actions build unsigned `.ipa` | ✅ `macos-15`, Xcode 16, `CODE_SIGNING_ALLOWED=NO`, artifact `CodePad-unsigned-ipa` |
 
 ## Jujur: apa yang di-port, apa yang TIDAK
@@ -47,7 +48,7 @@ Bukan port literal codebase VS Code — baca bagian "Jujur: apa yang di-port" di
 **Yang TIDAK di-port di v0.1 — jangan dikira ada:**
 
 - **Extension host VS Code tidak di-port.** v1.0 punya **4 extension bawaan** (Theme Pack, Snippet Pack, Word Count, TODO Highlighter) — semuanya jalan, tapi **bukan Marketplace VS Code**: tidak ada install/download extension dari luar, tidak ada extension host JS/Node.
-- **Terminal tidak ada di v1.0.** Panel bawah hanya bertuliskan **"Terminal — Coming Soon"**. Tidak ada terminal palsu, tidak ada SSH / code-server.
+- **Terminal ada di v1.2 (dua lapis, jujur).** Lokal = JS murni di iPad; Remote = Node/Python beneran di VPS via codepad-runner. Tidak ada eksekusi Node/Python di dalam app iPad — iOS sandbox melarangnya. Lihat tabel v1.2 di atas dan seksi "Terminal (v1.2)" di bawah.
 - **Debug, LSP penuh, Git / Source Control** belum ada (Source Control di Sidebar hanya placeholder jujur). **Code Search sudah ada di v0.3** — lihat tabel di atas. **Split editor sengaja tidak ada di v1.0** (alasan di tabel).
 - **Monaco dimuat dari CDN** (jsdelivr) — butuh internet saat pertama buka editor. Belum ada Monaco offline/bundled.
 - **AI Agent streaming di v1.0** — jawaban di-streaming (SSE) dengan fallback otomatis ke non-streaming kalau 9router tidak mendukung stream. Streaming belum dites ke 9router asli — lihat "Yang belum diverifikasi".
@@ -87,7 +88,10 @@ iPad (CodePad.app, SwiftUI)
 │     Cache-Control: no-cache (untuk live reload)
 ├── LivePreviewView (v1.1) — WKWebView preview kanan, reload otomatis
 │     saat FileStore.lastSavedAt berubah, toolbar Refresh/Safari/Stop
-└── TerminalPanel — Coming Soon (roadmap berikutnya)
+├── TerminalPanel (v1.2) — panel bawah: mode Lokal (JS via JavaScriptCore) + Remote (codepad-runner di VPS, Node/Python)
+├── TerminalSettings (v1.2) — mode, Runner URL, token, riwayat perintah
+├── LocalJSRunner (v1.2) — JavaScriptCore, console.log ditangkap
+└── RemoteRunner (v1.2) — client HTTP ke runner (/health, /run, /run-file)
 ```
 
 File Swift: `CodePad/App/CodePadApp.swift` (entry + Cmd+S / Cmd+P / Cmd+,),
@@ -216,7 +220,7 @@ Batasan Search: tidak mencari di folder `.git`, `node_modules`, `.build`, `Deriv
 - **v0.4 — AI Diff View (Accept / Revert).** ✅ SELESAI di versi ini (atas permintaan Yoga 28 Nov 2026: diff merah/hijau + Accept/Revert).
 - **v1.0 — Fitur besar-besaran.** ✅ SELESAI: Find in file, editor settings (wrap/minimap/font/tema), breadcrumbs, Explorer lengkap (Rename/Duplicate/Open File/Open Recent/session restore), template file, Extensions bawaan (4), AI chat history + streaming + @-mention, Share, Status Bar lengkap, Command Palette 9 perintah. Split editor sengaja di-skip (risiko sync dua WKWebView).
 - **v1.1 — Live Server / Run HTML.** ✅ SELESAI di versi ini (atas permintaan Yoga 30 Nov 2026): Go Live + preview kanan + live reload saat save. Lihat tabel di atas.
-- **Berikutnya — Terminal.** Terminal beneran (bukan palsu). Jalur yang dipertimbangkan: SSH ke laptop / code-server via Tailscale.
+- **v1.2 — Terminal + Run Node/Python.** ✅ SELESAI di versi ini (atas permintaan Yoga 30 Nov 2026): panel terminal bawah, mode Lokal (JS via JavaScriptCore) + Remote (codepad-runner di VPS, Node/Python beneran), tombol ▶ Run untuk .js/.py.
 - Setelah itu: Git, Monaco offline/bundled, split editor (kalau sudah bisa dites aman di device).
 
 ## Yang belum diverifikasi (jujur)
@@ -227,6 +231,7 @@ Batasan Search: tidak mencari di folder `.git`, `node_modules`, `.build`, `Deriv
 - ✅ **v0.3 sudah dites Yoga di iPad fisik 28 Nov 2026** (iPadOS 27.2.1, sideload via Sideloadly): Open Folder jalan (folder GTA 6 Lower Thirds terbuka), Settings + model picker GPT 6 Sol jalan — tapi ketemu 3 bug yang diperbaiki di v0.3.1 (ATS gagal lagi, status bar menumpuk tab bar, PNG tidak bisa dibaca).
 - ❌ **v1.0.0 belum dites di iPad fisik / runner** — Find in file, tema Monokai/Solarized, Rename/Duplicate, Open File single, session restore, Extensions, streaming AI ke 9router asli, ShareLink untuk file eksternal, dan Command Palette baru bisa dipastikan setelah sideload v1.0.0. Build GH Actions v1.0.0 juga belum jalan saat README ini ditulis.
 - ❌ **v1.1.0 belum dites di iPad fisik / runner** — apakah `NWListener` di port 8080 jalan di iPad fisik, apakah Safari bisa buka `http://localhost:8080`, apakah prompt izin Local Network muncul dan apa yang terjadi kalau ditolak, apakah live reload benar-benar jalan saat auto-save, dan apakah panel preview kanan tidak menyempitkan editor terlalu jauh di iPad. Build GH Actions v1.1.0 juga belum jalan saat README ini ditulis.
+- ❌ **v1.2.0 belum dites di iPad fisik / runner / VPS** — runner.py belum dites di VPS asli Yoga, terminal remote belum dites end-to-end (CodePad → runner → node/python → output), JavaScriptCore console capture belum dites di device. Build GH Actions v1.2.0 juga belum jalan saat README ini ditulis.
 
 ## Batasan Live Server (v1.1, jujur)
 
@@ -236,3 +241,14 @@ Batasan Search: tidak mencari di folder `.git`, `node_modules`, `.build`, `Deriv
 - **Port:** 8080 dulu, otomatis naik ke 8081–8085 kalau terpakai. Tidak ada setting port manual di v1.1.
 - **Server berhenti saat app ditutup / di-background terlalu lama** — iOS bisa mematikan background task; buka lagi CodePad dan pencet Go Live kalau preview mati.
 - **ATS 9router tidak terganggu:** `Info.plist` ATS tetap hanya `NSAllowsArbitraryLoads=true`. Key baru `NSLocalNetworkUsageDescription` **bukan** key ATS — kehadirannya tidak membuat sistem mengabaikan `NSAllowsArbitraryLoads` (aturan itu hanya berlaku untuk `NSAllowsLocalNetworking` / `NSAllowsArbitraryLoadsInWebContent` / `ForMedia`, ketiganya TIDAK ada di v1.1).
+
+## Terminal (v1.2, jujur)
+
+**Kenapa tidak bisa Node/Python langsung di iPad:** iOS sandbox melarang app mengeksekusi proses lain — tidak ada Node, Python, atau shell di dalam app. Terminal CodePad karena itu dua lapis:
+
+1. **Lokal (JS)** — JavaScript murni via JavaScriptCore (sudah ada di iOS). `console.log`, `print()`, ekspresi seperti `[1,2,3].map(x => x*2)` jalan, hasilnya tampil di panel. Bukan Node: tanpa `require`, `fs`, `process`, `npm`. File `.py` tidak bisa jalan di mode ini — terminal akan bilang begitu, bukan diam.
+2. **Remote (VPS)** — CodePad kirim perintah/kode lewat HTTP ke **codepad-runner** (folder `codepad-runner/` di repo, Python 3 stdlib saja, port 20129, token `CODEPAD_TOKEN`). Runner yang menjalankan `node`/`python3` beneran di VPS, output balik ke panel. `cd` dipertahankan server antar perintah. Detail setup VPS ada di `codepad-runner/README.md` (systemd unit disertakan).
+
+**Cara pakai:** buka terminal dari ikon terminal di Status Bar / Command Palette / menu Run. Pilih mode di header terminal. Tombol **▶ Run** di tab bar untuk file `.js`/`.py` (Cmd+Shift+R) — panel terminal otomatis terbuka. Isi Runner URL + Token di Settings → Terminal / Runner (URL = IP Tailscale VPS, mis. `http://100.x.x.x:20129`; token JANGAN 123456). Tes koneksi: tombol "Tes runner" di Settings, atau status di header terminal.
+
+**Batasan:** JSContext tidak punya API timeout — kode JS yang infinite loop akan menggantung thread background; jangan jalankan kode tak dipercaya. Runner: timeout 55 detik, output dibatasi 200 KB/stream, body maks 1 MB, perintah jalan sebagai user yang menjalankan runner di VPS (tanpa sandbox antar-user) — jangan expose port 20129 ke internet tanpa token kuat; pakai Tailscale.

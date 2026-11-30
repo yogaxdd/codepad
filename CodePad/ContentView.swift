@@ -62,6 +62,14 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .toggleTerminal)) { _ in
             showTerminal.toggle()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .runActiveFile)) { _ in
+            // v1.2: buka panel terminal dulu (TerminalPanel hanya menerima
+            // notifikasi saat ter-mount), baru minta eksekusi file aktif.
+            showTerminal = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                NotificationCenter.default.post(name: .terminalExecuteRunFile, object: nil)
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .toggleAIPanel)) { _ in
             showAIPanel.toggle()
         }

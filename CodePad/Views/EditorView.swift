@@ -47,6 +47,27 @@ struct EditorView: View {
                         }
                     }
                 }
+                // Tombol Run (v1.2): file .js/.py — Lokal = JS saja,
+                // Remote = Node/Python beneran di VPS. Panel terminal
+                // otomatis terbuka (ContentView) dan menjalankan file.
+                if let tab = fileStore.activeTab, !tab.isImage,
+                   tab.file.fileExtension == "js" || tab.file.fileExtension == "py" {
+                    Button {
+                        NotificationCenter.default.post(name: .runActiveFile, object: nil)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "play.fill").font(.system(size: 11))
+                            Text("Run").font(.system(size: 11, weight: .semibold))
+                        }
+                        .foregroundColor(.green)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Color.green.opacity(0.15))
+                        .cornerRadius(6)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 4)
+                    .help("Run file ini — Lokal: JS saja; Remote: Node/Python di VPS")
+                }
                 // Tombol Go Live (v1.1): hanya saat tab aktif file HTML.
                 // Tap pertama = start server + buka preview; tap lagi
                 // saat server jalan = stop server. Split editor (A4)

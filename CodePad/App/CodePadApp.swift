@@ -21,7 +21,12 @@ struct CodePadApp: App {
                     .keyboardShortcut("s", modifiers: .command)
             }
             // v1.1: Go Live — jalankan Live Server untuk file HTML aktif.
+            // v1.2: Run File Aktif (.js/.py) + Terminal.
             CommandMenu("Run") {
+                Button("Run File Aktif") {
+                    NotificationCenter.default.post(name: .runActiveFile, object: nil)
+                }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
                 Button("Go Live") {
                     NotificationCenter.default.post(name: .goLive, object: nil)
                 }

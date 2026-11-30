@@ -1,0 +1,20 @@
+[Unit]
+Description=CodePad Runner - jalankan perintah shell/node/python untuk CodePad di iPad
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# GANTI dengan username VPS kamu (JANGAN pakai nobody — runner butuh
+# membaca file user dan menjalankan node/python sebagai user biasa).
+User=yoga
+WorkingDirectory=/opt/codepad-runner
+ExecStart=/usr/bin/python3 /opt/codepad-runner/runner.py --host 0.0.0.0 --port 20129
+# GANTI ISI_TOKEN_KUAT_DI_SINI dengan token acak yang panjang.
+# Token yang sama harus diisi di CodePad (Settings -> Terminal / Runner).
+Environment=CODEPAD_TOKEN=ISI_TOKEN_KUAT_DI_SINI
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

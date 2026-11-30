@@ -169,6 +169,31 @@ struct CommandPalette: View {
                 }
             ),
             PaletteCommand(
+                id: "terminal", title: "Buka / Tutup Terminal",
+                icon: "terminal", keywords: "terminal console run",
+                action: {
+                    NotificationCenter.default.post(name: .toggleTerminal, object: nil)
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "runfile", title: "Run File Aktif (.js / .py)",
+                icon: "play.fill", keywords: "run jalankan file node python",
+                action: {
+                    NotificationCenter.default.post(name: .runActiveFile, object: nil)
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "terminalmode", title: "Beralih Mode Terminal — saat ini: \(TerminalSettings.shared.mode.displayName)",
+                icon: "arrow.triangle.2.circlepath", keywords: "mode terminal lokal remote vps",
+                action: {
+                    TerminalSettings.shared.mode =
+                        TerminalSettings.shared.mode == .local ? .remote : .local
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
                 id: "golive", title: "Go Live — jalankan Live Server untuk file HTML aktif",
                 icon: "play.circle.fill", keywords: "go live run server preview html",
                 action: {

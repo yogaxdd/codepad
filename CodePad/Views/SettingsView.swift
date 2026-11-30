@@ -7,9 +7,12 @@ struct SettingsView: View {
     @EnvironmentObject private var fileStore: FileStore
     @ObservedObject private var editorSettings = EditorSettings.shared
     @ObservedObject private var extensionSettings = ExtensionSettings.shared
+    @ObservedObject private var terminalSettings = TerminalSettings.shared
     @Environment(\.dismiss) private var dismiss
     @State private var testResult: String?
     @State private var isTesting = false
+    @State private var runnerTestResult: String?
+    @State private var isTestingRunner = false
 
     var body: some View {
         NavigationView {
@@ -74,16 +77,38 @@ struct SettingsView: View {
                     Text("Kalau Tes koneksi masih gagal setelah update: uninstall CodePad dulu, baru install ulang — iOS kadang tidak mengganti Info.plist saat install timpa, jadi aturan ATS lama tetap dipakai.")
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
-                Section(header: Text("Terminal")) {
-                    Text("Terminal — Coming Soon (roadmap berikutnya).")
+                Section(header: Text("Terminal / Runner")) {
+                    Text("Terminal di iPad tidak bisa menjalankan Node/Python langsung (iOS sandbox). Dua lapis: Lokal = JavaScript murni di iPad; Remote = perintah & file .js/.py dikirim ke codepad-runner di VPS/laptop, di sana Node/Python beneran yang jalan. Folder codepad-runner/ di repo berisi servernya (Python stdlib).")
                         .font(.system(size: 12)).foregroundColor(.secondary)
+                    Picker("Mode terminal", selection: $terminalSettings.mode) {
+                        ForEach(TerminalSettings.Mode.allCases, id: \.self) { mode in
+                            Text(mode.displayName).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    Text("Runner URL — isi IP Tailscale VPS, misal http://100.x.x.x:20129. Lebih aman dari IP publik; IP publik http://43.134.95.180:20129 bisa dipakai tapi WAJIB token kuat + firewall.")
+                        .font(.system(size: 12)).foregroundColor(.secondary)
+                    TextField("Runner URL", text: $terminalSettings.runnerURL)
+                        .autocorrectionDisabled(true)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.URL)
+                    SecureField("Token runner (CODEPAD_TOKEN di server)", text: $terminalSettings.runnerToken)
+                        .autocorrectionDisabled(true)
+                        .textInputAutocapitalization(.never)
+                    Button(isTestingRunner ? "Mengetes…" : "Tes runner (GET /health)") {
+                        Task { await testRunner() }
+                    }
+                    .disabled(isTestingRunner)
+                    if let result = runnerTestResult {
+                        Text(result).font(.system(size: 12)).foregroundColor(.secondary)
+                    }
                 }
                 Section(header: Text("Extensions")) {
                     Text("4 extension bawaan di panel Extensions (ikon kotak di Activity Bar): Theme Pack, Snippet Pack, Word Count, TODO Highlighter. Bukan Marketplace VS Code — tidak ada install/download extension dari luar.")
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
                 Section(header: Text("Tentang")) {
-                    Text("CodePad v1.1.0 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v1.1: Live Server — tombol Go Live di tab HTML, server HTTP lokal di localhost:8080 (coba 8081+ kalau terpakai), panel preview kanan yang reload otomatis saat file disimpan, plus perintah Go Live / Stop Live Server di Command Palette. Bukan port literal codebase VS Code: Terminal asli, Git penuh, dan Extension Marketplace VS Code belum ada.")
+                    Text("CodePad v1.2.0 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v1.2: Terminal — panel bawah dengan mode Lokal (JS murni via JavaScriptCore) dan Remote (Node/Python beneran lewat codepad-runner di VPS, folder codepad-runner/ di repo). v1.1: Live Server localhost:8080 + preview kanan auto-reload. Bukan port literal codebase VS Code: Git penuh dan Extension Marketplace VS Code belum ada.")
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
             }
@@ -94,6 +119,20 @@ struct SettingsView: View {
                     Button("Selesai") { dismiss() }
                 }
             }
+        }
+    }
+
+    /// Tes runner (GET /health, tanpa token) — tampilkan versi node/python.
+    private func testRunner() async {
+        isTestingRunner = true
+        defer { Task { @MainActor in isTestingRunner = false } }
+        do {
+            let health = try await RemoteRunner.health(settings: terminalSettings)
+            await MainActor.run {
+                runnerTestResult = "Runner online: node \(health.node ?? "tidak ada") · python3 \(health.python ?? "tidak ada")."
+            }
+        } catch {
+            await MainActor.run { runnerTestResult = "Gagal: \(error.localizedDescription)" }
         }
     }
 
