@@ -8,13 +8,24 @@ final class TerminalSettings: ObservableObject {
     static let shared = TerminalSettings()
 
     enum Mode: String, CaseIterable {
-        case local = "local"    // JavaScriptCore di iPad (JS murni)
-        case remote = "remote"  // Runner di VPS/laptop (Node/Python beneran)
+        case local = "local"          // JavaScriptCore di iPad (JS murni)
+        case localPython = "localPython" // Pyodide di iPad (Python beneran, WASM)
+        case remote = "remote"        // Runner di VPS/laptop (Node/Python beneran)
 
         var displayName: String {
             switch self {
             case .local: return "Lokal (JS)"
+            case .localPython: return "Lokal (Python)"
             case .remote: return "Remote (VPS)"
+            }
+        }
+
+        /// Prompt terminal per mode.
+        var prompt: String {
+            switch self {
+            case .local: return "js>"
+            case .localPython: return "py>"
+            case .remote: return "$"
             }
         }
     }

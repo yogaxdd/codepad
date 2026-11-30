@@ -188,8 +188,14 @@ struct CommandPalette: View {
                 id: "terminalmode", title: "Beralih Mode Terminal — saat ini: \(TerminalSettings.shared.mode.displayName)",
                 icon: "arrow.triangle.2.circlepath", keywords: "mode terminal lokal remote vps",
                 action: {
-                    TerminalSettings.shared.mode =
-                        TerminalSettings.shared.mode == .local ? .remote : .local
+                    // v1.3: 3 mode — Lokal (JS) → Lokal (Python) → Remote (VPS) → kembali.
+                    TerminalSettings.shared.mode = {
+                        switch TerminalSettings.shared.mode {
+                        case .local: return .localPython
+                        case .localPython: return .remote
+                        case .remote: return .local
+                        }
+                    }()
                     isPresented = false
                 }
             ),

@@ -66,7 +66,7 @@ struct EditorView: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.trailing, 4)
-                    .help("Run file ini — Lokal: JS saja; Remote: Node/Python di VPS")
+                    .help("Run file ini — .js: JS lokal (Node-shim); .py: Python lokal (Pyodide) atau Remote VPS")
                 }
                 // Tombol Go Live (v1.1): hanya saat tab aktif file HTML.
                 // Tap pertama = start server + buka preview; tap lagi

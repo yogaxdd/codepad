@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- Pyodide v0.26.4 (pinned, terverifikasi ada di jsDelivr 30 Nov 2026):
+     CPython yang di-compile ke WebAssembly, jalan di dalam WKWebView.
+     Butuh internet saat pertama load (download runtime ~10 MB, lalu
+     di-cache browser). Bukan Node, bukan CPython native — lihat README. -->
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+<style>body{background:#1e1e1e;color:#888;font:12px monospace;margin:8px}</style>
+</head>
+<body>
+<div id="status">Memuat Pyodide…</div>
+<script>
+let pyodide = null;
+let currentRunId = null;
+
+function post(msg) {
+  window.webkit.messageHandlers.pyodideBridge.postMessage(msg);
+}
+function postOutput(stream, text) {
+  post({ type: "output", runId: currentRunId, stream: stream, text: String(text) });
+}
+
+// Dipanggil Swift: code dikirim sebagai base64 (aman dari quote/backtick).
+// runId dipakai Swift untuk mengabaikan pesan dari run yang sudah selesai
+// (mis. output telat setelah timeout).
+window.runPython = async function (b64, runId) {
+  currentRunId = runId;
+  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const code = new TextDecoder().decode(bytes);
+  try {
+    const result = await pyodide.runPythonAsync(code);
+    // Hasil ekspresi terakhir (mis. ketik "1+1" di terminal) ikut
+    // ditampilkan; statement biasa mengembalikan undefined (None).
+    if (result !== undefined && result !== null) {
+      try { postOutput("stdout", String(result)); } catch (e) {}
+      try { if (typeof result.destroy === "function") result.destroy(); } catch (e) {}
+    }
+  } catch (err) {
+    post({ type: "error", runId: runId, text: String(err && err.message ? err.message : err) });
+  }
+  post({ type: "done", runId: runId });
+};
+
+async function main() {
+  try {
+    pyodide = await loadPyodide({ indexURL: "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/" });
+    pyodide.setStdout({ batched: (s) => postOutput("stdout", s) });
+    pyodide.setStderr({ batched: (s) => postOutput("stderr", s) });
+    let version = "0.26.4";
+    try { version = pyodide.runPython("import sys; sys.version.split()[0]"); } catch (e) {}
+    document.getElementById("status").textContent = "Pyodide siap — Python " + version;
+    post({ type: "ready", pythonVersion: String(version) });
+  } catch (err) {
+    const msg = String(err && err.message ? err.message : err);
+    document.getElementById("status").textContent = "Gagal memuat Pyodide: " + msg;
+    post({ type: "loadError", text: msg });
+  }
+}
+main();
+</script>
+</body>
+</html>

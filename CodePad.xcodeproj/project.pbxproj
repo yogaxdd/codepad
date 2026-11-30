@@ -26,6 +26,7 @@
 		C1B2C3D4E5F6000000000129 /* LocalJSRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000129 /* LocalJSRunner.swift */; };
 		C1B2C3D4E5F6000000000130 /* RemoteRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000130 /* RemoteRunner.swift */; };
 		C1B2C3D4E5F6000000000131 /* TerminalSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000131 /* TerminalSettings.swift */; };
+		C1B2C3D4E5F6000000000132 /* LocalPythonRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000132 /* LocalPythonRunner.swift */; };
 		C1B2C3D4E5F6000000000117 /* DiffService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000117 /* DiffService.swift */; };
 		C1B2C3D4E5F6000000000118 /* DiffView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000118 /* DiffView.swift */; };
 		C1B2C3D4E5F6000000000108 /* ActivityBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000108 /* ActivityBar.swift */; };
@@ -39,6 +40,7 @@
 		C1B2C3D4E5F6000000000110 /* TerminalPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000110 /* TerminalPanel.swift */; };
 		C1B2C3D4E5F6000000000114 /* DocumentPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000114 /* DocumentPicker.swift */; };
 		C1B2C3D4E5F6000000000111 /* monaco.html in Resources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000111 /* monaco.html */; };
+		C1B2C3D4E5F6000000000133 /* pyodide.html in Resources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000133 /* pyodide.html */; };
 		C1B2C3D4E5F6000000000112 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000000000112 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -62,6 +64,7 @@
 		B1B2C3D4E5F6000000000129 /* LocalJSRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalJSRunner.swift; sourceTree = "<group>"; };
 		B1B2C3D4E5F6000000000130 /* RemoteRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteRunner.swift; sourceTree = "<group>"; };
 		B1B2C3D4E5F6000000000131 /* TerminalSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalSettings.swift; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000000000132 /* LocalPythonRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalPythonRunner.swift; sourceTree = "<group>"; };
 		B1B2C3D4E5F6000000000117 /* DiffService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiffService.swift; sourceTree = "<group>"; };
 		B1B2C3D4E5F6000000000118 /* DiffView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiffView.swift; sourceTree = "<group>"; };
 		B1B2C3D4E5F6000000000108 /* ActivityBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBar.swift; sourceTree = "<group>"; };
@@ -75,6 +78,7 @@
 		B1B2C3D4E5F6000000000110 /* TerminalPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalPanel.swift; sourceTree = "<group>"; };
 		B1B2C3D4E5F6000000000114 /* DocumentPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentPicker.swift; sourceTree = "<group>"; };
 		B1B2C3D4E5F6000000000111 /* monaco.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = monaco.html; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000000000133 /* pyodide.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = pyodide.html; sourceTree = "<group>"; };
 		B1B2C3D4E5F6000000000112 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B1B2C3D4E5F6000000000113 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000003 /* CodePad.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CodePad.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -145,6 +149,7 @@
 				B1B2C3D4E5F6000000000122 /* SnippetService.swift */,
 				B1B2C3D4E5F6000000000129 /* LocalJSRunner.swift */,
 				B1B2C3D4E5F6000000000130 /* RemoteRunner.swift */,
+				B1B2C3D4E5F6000000000132 /* LocalPythonRunner.swift */,
 				B1B2C3D4E5F6000000000117 /* DiffService.swift */,
 			);
 			path = Services;
@@ -176,6 +181,7 @@
 			isa = PBXGroup;
 			children = (
 				B1B2C3D4E5F6000000000111 /* monaco.html */,
+				B1B2C3D4E5F6000000000133 /* pyodide.html */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -247,6 +253,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C1B2C3D4E5F6000000000111 /* monaco.html in Resources */,
+				C1B2C3D4E5F6000000000133 /* pyodide.html in Resources */,
 				C1B2C3D4E5F6000000000112 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -287,6 +294,7 @@
 				C1B2C3D4E5F6000000000129 /* LocalJSRunner.swift in Sources */,
 				C1B2C3D4E5F6000000000130 /* RemoteRunner.swift in Sources */,
 				C1B2C3D4E5F6000000000131 /* TerminalSettings.swift in Sources */,
+				C1B2C3D4E5F6000000000132 /* LocalPythonRunner.swift in Sources */,
 				C1B2C3D4E5F6000000000117 /* DiffService.swift in Sources */,
 				C1B2C3D4E5F6000000000118 /* DiffView.swift in Sources */,
 			);
@@ -300,7 +308,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				INFOPLIST_FILE = CodePad/Info.plist;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -310,7 +318,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yogaxdd.codepad;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;
@@ -324,7 +332,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				INFOPLIST_FILE = CodePad/Info.plist;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -334,7 +342,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.yogaxdd.codepad;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;

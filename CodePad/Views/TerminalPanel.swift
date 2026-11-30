@@ -1,8 +1,10 @@
 import SwiftUI
+import WebKit
 
-/// Terminal panel (v1.2) — panel bawah ala VS Code, BUKAN placeholder lagi.
-/// Dua lapis (jujur di UI + README):
-/// - Lokal (JS): JavaScript murni via JavaScriptCore — tanpa require/fs/npm.
+/// Terminal panel (v1.2, 3 mode di v1.3) — panel bawah ala VS Code, BUKAN placeholder lagi.
+/// Tiga mode (jujur di UI + README):
+/// - Lokal (JS): JavaScript murni via JavaScriptCore + Node-shim v1.3 — tanpa npm/require.
+/// - Lokal (Python): Python beneran via Pyodide (WASM) di iPad — tanpa VPS.
 /// - Remote (VPS): perintah + file .js/.py dikirim ke codepad-runner di
 ///   VPS/laptop (Node/Python beneran), output kembali ke panel ini.
 /// Panel dibuka dari StatusBar / Command Palette / menu Run, dan otomatis
@@ -10,6 +12,8 @@ import SwiftUI
 struct TerminalPanel: View {
     @EnvironmentObject private var fileStore: FileStore
     @ObservedObject private var terminalSettings = TerminalSettings.shared
+    /// v1.3: Pyodide — diamati supaya status load tampil di header.
+    @ObservedObject private var pythonRunner = LocalPythonRunner.shared
 
     private struct Line: Identifiable {
         let id = UUID()
@@ -43,9 +47,7 @@ struct TerminalPanel: View {
                                 .id(line.id)
                         }
                         if lines.isEmpty {
-                            Text(terminalSettings.mode == .local
-                                 ? "Mode Lokal (JS) — ketik kode JavaScript, Enter untuk jalan. console.log ditampilkan di sini. Bukan Node: tanpa require/fs/npm."
-                                 : "Mode Remote (VPS) — ketik perintah shell, Enter untuk jalan di VPS. File .js/.py bisa di-run lewat tombol ▶ Run di tab bar. Isi Runner URL + Token dulu di Settings → Terminal / Runner kalau belum.")
+                            Text(emptyHintText)
                                 .font(.system(size: 12, design: .monospaced))
                                 .foregroundColor(Color(white: 0.5))
                                 .padding(.top, 4)
@@ -62,13 +64,10 @@ struct TerminalPanel: View {
             Divider().background(Color(white: 0.15))
             // Input baris perintah.
             HStack(spacing: 6) {
-                Text(terminalSettings.mode == .local ? "js>" : "$")
+                Text(terminalSettings.mode.prompt)
                     .font(.system(size: 13, weight: .bold, design: .monospaced))
                     .foregroundColor(.green)
-                TextField(terminalSettings.mode == .local
-                          ? "Kode JavaScript… (↑ riwayat, clear = bersihkan)"
-                          : "Perintah shell di VPS… (↑ riwayat, clear = bersihkan)",
-                          text: $input)
+                TextField(inputPlaceholder, text: $input)
                     .font(.system(size: 13, design: .monospaced))
                     .foregroundColor(.white)
                     .textFieldStyle(.plain)
@@ -100,12 +99,19 @@ struct TerminalPanel: View {
         }
         .frame(height: 220)
         .background(Color(hex: 0x1E1E1E))
+        // v1.3: web view Pyodide di-mount tak terlihat (1x1, opacity 0)
+        // supaya tetap di hierarchy saat panel terbuka; singleton tetap
+        // mempertahankannya saat panel ditutup.
+        .background(PyodideHiddenWebView().frame(width: 1, height: 1).opacity(0))
         .onAppear {
             if lines.isEmpty {
-                append(.info, "CodePad Terminal v1.2 — \(terminalSettings.mode.displayName). Ketik 'help' untuk perintah bawaan.")
+                append(.info, "CodePad Terminal v1.3 — \(terminalSettings.mode.displayName). Ketik 'help' untuk perintah bawaan.")
             }
             if terminalSettings.mode == .remote, !healthChecked {
                 Task { await checkHealth() }
+            }
+            if terminalSettings.mode == .localPython {
+                pythonRunner.ensureLoaded()
             }
         }
         .onChange(of: terminalSettings.mode) { _, newMode in
@@ -113,6 +119,9 @@ struct TerminalPanel: View {
             append(.info, "Mode terminal: \(newMode.displayName).")
             if newMode == .remote {
                 Task { await checkHealth() }
+            }
+            if newMode == .localPython {
+                pythonRunner.ensureLoaded()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .terminalExecuteRunFile)) { _ in
@@ -131,7 +140,7 @@ struct TerminalPanel: View {
                 }
             }
             .pickerStyle(.segmented)
-            .frame(width: 220)
+            .frame(width: 300)
             if terminalSettings.mode == .remote {
                 if let health = healthText {
                     Text(health)
@@ -142,6 +151,17 @@ struct TerminalPanel: View {
                 }
                 .buttonStyle(.plain).foregroundColor(Color(white: 0.7))
                 .help("Cek koneksi runner")
+            } else if terminalSettings.mode == .localPython {
+                // v1.3: status Pyodide (Memuat… / Siap / Gagal).
+                Text(pythonRunner.state.displayText)
+                    .font(.system(size: 11)).foregroundColor(Color(white: 0.6)).lineLimit(1)
+                if case .failed = pythonRunner.state {
+                    Button { pythonRunner.retryLoad() } label: {
+                        Image(systemName: "arrow.clockwise").font(.system(size: 11))
+                    }
+                    .buttonStyle(.plain).foregroundColor(Color(white: 0.7))
+                    .help("Coba muat Pyodide lagi")
+                }
             } else {
                 Text("JavaScriptCore — JS murni, bukan Node")
                     .font(.system(size: 11)).foregroundColor(Color(white: 0.6)).lineLimit(1)
@@ -195,6 +215,30 @@ struct TerminalPanel: View {
         }
     }
 
+    // MARK: - Teks per mode
+
+    private var emptyHintText: String {
+        switch terminalSettings.mode {
+        case .local:
+            return "Mode Lokal (JS) — ketik kode JavaScript, Enter untuk jalan. console.log ditampilkan di sini. Bukan Node: tanpa require/fs/npm."
+        case .localPython:
+            return "Mode Lokal (Python) — ketik satu statement Python, Enter untuk jalan. Python beneran via Pyodide (WASM); pertama kali butuh internet untuk load runtime. File .py bisa di-run lewat tombol ▶ Run di tab bar."
+        case .remote:
+            return "Mode Remote (VPS) — ketik perintah shell, Enter untuk jalan di VPS. File .js/.py bisa di-run lewat tombol ▶ Run di tab bar. Isi Runner URL + Token dulu di Settings → Terminal / Runner kalau belum."
+        }
+    }
+
+    private var inputPlaceholder: String {
+        switch terminalSettings.mode {
+        case .local:
+            return "Kode JavaScript… (↑ riwayat, clear = bersihkan)"
+        case .localPython:
+            return "Kode Python… satu statement (↑ riwayat, clear = bersihkan)"
+        case .remote:
+            return "Perintah shell di VPS… (↑ riwayat, clear = bersihkan)"
+        }
+    }
+
     // MARK: - Perintah bawaan
 
     private func submitInput() {
@@ -203,7 +247,7 @@ struct TerminalPanel: View {
         input = ""
         historyIndex = nil
         terminalSettings.pushHistory(command)
-        append(.input, "\(terminalSettings.mode == .local ? "js>" : "$") \(command)")
+        append(.input, "\(terminalSettings.mode.prompt) \(command)")
         switch command.lowercased() {
         case "clear":
             lines.removeAll()
@@ -214,39 +258,54 @@ struct TerminalPanel: View {
         default:
             break
         }
-        if terminalSettings.mode == .local {
+        switch terminalSettings.mode {
+        case .local:
             runLocal(code: command)
-        } else {
+        case .localPython:
+            runLocalPython(code: command)
+        case .remote:
             runRemote(command: command)
         }
     }
 
     private var helpText: String {
-        if terminalSettings.mode == .local {
+        switch terminalSettings.mode {
+        case .local:
             return """
             Mode Lokal (JS) — JavaScript murni di iPad:
               <kode JS>   jalankan kode, mis. console.log(1+1) atau [1,2,3].map(x => x*2)
+              setTimeout / process / Buffer  shim Node dasar tersedia (v1.3)
+              require('x')  tidak bisa — pakai Remote (VPS) untuk npm/require
               clear       bersihkan output
               help        tampilkan ini
-            Bukan Node: tanpa require / fs / process / npm. File .py tidak bisa jalan di mode ini.
+            Bukan Node: tanpa npm / fs / fetch. File .py jalan di mode Lokal (Python).
+            """
+        case .localPython:
+            return """
+            Mode Lokal (Python) — Python beneran via Pyodide (WASM) di iPad:
+              <kode Python>  satu statement per Enter, mis. print(1+1) atau [x*2 for x in range(3)]
+              clear       bersihkan output
+              help        tampilkan ini
+            Batasan: butuh internet saat pertama load Pyodide; tanpa pip install package native; tanpa open()/input() file lokal. File .py lengkap di-run lewat tombol ▶ Run di tab bar.
+            """
+        case .remote:
+            return """
+            Mode Remote (VPS) — perintah shell jalan di VPS/laptop:
+              <perintah>  mis. ls, pwd, node --version, python3 --version
+              cd <dir>    pindah folder (diingat server antar perintah)
+              clear       bersihkan output (hanya panel ini)
+              help        tampilkan ini
+            File aktif .js/.py di-run lewat tombol ▶ Run di tab bar.
             """
         }
-        return """
-        Mode Remote (VPS) — perintah shell jalan di VPS/laptop:
-          <perintah>  mis. ls, pwd, node --version, python3 --version
-          cd <dir>    pindah folder (diingat server antar perintah)
-          clear       bersihkan output (hanya panel ini)
-          help        tampilkan ini
-        File aktif .js/.py di-run lewat tombol ▶ Run di tab bar.
-        """
     }
 
     // MARK: - Local JS
 
-    private func runLocal(code: String) {
+    private func runLocal(code: String, filePath: String? = nil) {
         isRunning = true
         Task.detached(priority: .userInitiated) {
-            let result = LocalJSRunner.run(code)
+            let result = LocalJSRunner.run(code, filePath: filePath)
             await MainActor.run {
                 for line in result {
                     switch line.kind {
@@ -257,6 +316,27 @@ struct TerminalPanel: View {
                 }
                 self.isRunning = false
             }
+        }
+    }
+
+    // MARK: - Local Python (v1.3, Pyodide)
+
+    private func runLocalPython(code: String) {
+        // Beri tahu user kalau Pyodide masih loading — run di-queue oleh
+        // LocalPythonRunner dan jalan otomatis begitu ready.
+        if !pythonRunner.isReady {
+            append(.info, "Pyodide lagi loading… (pertama kali agak lama, butuh internet) — kode akan jalan otomatis begitu siap.")
+        }
+        isRunning = true
+        LocalPythonRunner.shared.run(code: code) { result in
+            for line in result {
+                switch line.kind {
+                case .stdout: self.append(.stdout, line.text)
+                case .stderr: self.append(.stderr, line.text)
+                case .warn: self.append(.warn, line.text)
+                }
+            }
+            self.isRunning = false
         }
     }
 
@@ -292,7 +372,11 @@ struct TerminalPanel: View {
 
     /// Dipanggil lewat notifikasi .terminalExecuteRunFile (ContentView
     /// memastikan panel sudah terbuka dulu). Perilaku tergantung mode:
-    /// - Lokal + .js → JavaScriptCore. Lokal + .py → pesan jelas.
+    /// - Lokal (JS) + .js → JavaScriptCore (+ Node-shim v1.3).
+    /// - Lokal (Python) + .py → Pyodide di iPad (v1.3).
+    /// - Mode lokal tidak cocok dengan ekstensi file → mode dialihkan
+    ///   OTOMATIS ke mode lokal yang cocok (dan diberi tahu user),
+    ///   supaya tombol ▶ Run selalu melakukan sesuatu.
     /// - Remote + .js/.py → POST /run-file ke VPS.
     private func runActiveFile() {
         guard let tab = fileStore.activeTab, !tab.isImage else {
@@ -304,14 +388,24 @@ struct TerminalPanel: View {
             append(.stderr, "Run hanya untuk file .js dan .py — file aktif: \(tab.file.name).")
             return
         }
+        // Auto-switch mode lokal yang cocok (v1.3).
+        if ext == "js", terminalSettings.mode == .localPython {
+            terminalSettings.mode = .local
+            append(.info, "Mode dialihkan ke Lokal (JS) untuk file .js.")
+        } else if ext == "py", terminalSettings.mode == .local {
+            terminalSettings.mode = .localPython
+            append(.info, "Mode dialihkan ke Lokal (Python) untuk file .py.")
+        }
         append(.input, "▶ Run \(tab.file.name) (\(terminalSettings.mode.displayName))")
-        if terminalSettings.mode == .local {
-            if ext == "py" {
-                append(.stderr, "Python tidak bisa jalan di iPad (mode Lokal hanya JavaScript). Ganti ke mode Remote (VPS) atau jalankan file ini di VPS.")
-                return
-            }
-            runLocal(code: tab.content)
+        switch terminalSettings.mode {
+        case .local:
+            runLocal(code: tab.content, filePath: tab.file.url.path)
             return
+        case .localPython:
+            runLocalPython(code: tab.content)
+            return
+        case .remote:
+            break
         }
         // Remote: node untuk .js, python3 untuk .py.
         isRunning = true
@@ -356,6 +450,25 @@ struct TerminalPanel: View {
             input = ""
         }
     }
+}
+
+/// v1.3: me-mount WKWebView Pyodide milik LocalPythonRunner.shared sebagai
+/// view 1x1 tak terlihat, supaya web view tetap berada di view hierarchy
+/// saat panel terminal terbuka. Web view-nya sendiri dipertahankan oleh
+/// singleton, jadi tidak dibuat ulang tiap kali panel dibuka-tutup.
+private struct PyodideHiddenWebView: UIViewRepresentable {
+    func makeUIView(context: Context) -> WKWebView {
+        LocalPythonRunner.shared.ensureLoaded()
+        // ensureLoaded membuat web view di main thread; makeUIView sudah
+        // di main thread, jadi webView pasti ada setelah ini — tapi jaga
+        // dengan fallback kalau Bundle tidak punya pyodide.html.
+        if let view = LocalPythonRunner.shared.webView {
+            return view
+        }
+        return WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
 
 /// Notification names untuk Terminal (didefinisikan sekali, di sini).
