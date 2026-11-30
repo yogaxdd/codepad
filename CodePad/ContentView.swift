@@ -6,11 +6,13 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject private var fileStore: FileStore
     @EnvironmentObject private var aiSettings: AISettings
+    @EnvironmentObject private var liveServer: LiveServer
     @State private var activity: ActivityItem = .explorer
     @State private var showAIPanel = false
     @State private var showTerminal = false
     @State private var showCommandPalette = false
     @State private var showSettings = false
+    @State private var showLivePreview = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -27,6 +29,11 @@ struct ContentView: View {
                 if showAIPanel {
                     Divider().background(Color(white: 0.15))
                     AIAgentPanel()
+                }
+                // v1.1: panel preview Live Server (kanan, ala VS Code).
+                if showLivePreview {
+                    Divider().background(Color(white: 0.15))
+                    LivePreviewView()
                 }
             }
             StatusBar()
@@ -57,6 +64,15 @@ struct ContentView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .toggleAIPanel)) { _ in
             showAIPanel.toggle()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .toggleLivePreview)) { _ in
+            showLivePreview.toggle()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .goLive)) { _ in
+            goLive()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .stopLiveServer)) { _ in
+            liveServer.stop()
         }
         .onReceive(NotificationCenter.default.publisher(for: .insertSnippet)) { note in
             // v1.0: Snippet Pack — sisipkan snippet di akhir file aktif
@@ -89,5 +105,29 @@ struct ContentView: View {
                 fileStore.openFile(readme)
             }
         }
+    }
+
+    // MARK: - Live Server (v1.1)
+
+    /// Root yang di-serve: folder aktif, KECUALI file aktif berada di
+    /// luar folder itu (Open File single) — pakai folder induk file itu.
+    private func liveRoot() -> URL {
+        if let tab = fileStore.activeTab {
+            let rootPath = fileStore.rootURL.standardizedFileURL.path
+            let filePath = tab.file.url.standardizedFileURL.path
+            if !filePath.hasPrefix(rootPath + "/") && filePath != rootPath {
+                return tab.file.url.deletingLastPathComponent()
+            }
+        }
+        return fileStore.rootURL
+    }
+
+    /// Go Live: start server (kalau belum jalan) + buka panel preview.
+    /// Dipanggil dari tombol Go Live, Command Palette, dan menu Run.
+    private func goLive() {
+        if !liveServer.isRunning {
+            liveServer.start(root: liveRoot())
+        }
+        showLivePreview = true
     }
 }

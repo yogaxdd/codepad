@@ -28,6 +28,11 @@ final class FileStore: ObservableObject {
     /// Baris yang harus di-reveal di Monaco setelah file dibuka dari
     /// Code Search (v0.3). Dikonsumsi sekali oleh EditorView/MonacoWebView.
     @Published var pendingJumpLine: Int?
+    /// Live Server (v1.1): kapan + file apa yang terakhir tersimpan.
+    /// LivePreviewView mengamati ini untuk reload otomatis saat file
+    /// HTML / css / js disimpan (auto-save, Cmd+S, tap dot, Apply AI).
+    @Published var lastSavedAt: Date?
+    @Published var lastSavedURL: URL?
     /// Auto-save (v0.3): ON default. Ketikan berhenti 1 detik → tab
     /// aktif tersimpan otomatis, dot dirty hilang. Bisa dimatikan di Settings.
     @Published var autoSaveEnabled: Bool {
@@ -263,6 +268,9 @@ final class FileStore: ObservableObject {
     private func writeTabContent(_ tab: EditorTab) -> Bool {
         do {
             try tab.content.write(to: tab.file.url, atomically: true, encoding: .utf8)
+            // v1.1: beri tahu Live Preview bahwa file ini baru disimpan.
+            lastSavedURL = tab.file.url
+            lastSavedAt = Date()
             return true
         } catch {
             if scopedSingleFileURLs.contains(tab.file.url) {

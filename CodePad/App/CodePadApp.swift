@@ -4,12 +4,14 @@ import SwiftUI
 struct CodePadApp: App {
     @StateObject private var fileStore = FileStore()
     @StateObject private var aiSettings = AISettings()
+    @StateObject private var liveServer = LiveServer()
 
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(fileStore)
                 .environmentObject(aiSettings)
+                .environmentObject(liveServer)
                 .preferredColorScheme(.dark)
         }
         .commands {
@@ -17,6 +19,16 @@ struct CodePadApp: App {
             CommandMenu("File") {
                 Button("Save") { fileStore.saveActiveTabCommand() }
                     .keyboardShortcut("s", modifiers: .command)
+            }
+            // v1.1: Go Live — jalankan Live Server untuk file HTML aktif.
+            CommandMenu("Run") {
+                Button("Go Live") {
+                    NotificationCenter.default.post(name: .goLive, object: nil)
+                }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+                Button("Stop Live Server") {
+                    NotificationCenter.default.post(name: .stopLiveServer, object: nil)
+                }
             }
             CommandMenu("View") {
                 Button("Command Palette…") {

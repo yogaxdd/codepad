@@ -83,7 +83,7 @@ struct SettingsView: View {
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
                 Section(header: Text("Tentang")) {
-                    Text("CodePad v1.0.0 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v1.0: Find in file, word wrap/minimap/font, breadcrumbs, Rename/Duplicate, Open File, template file, Open Recent, session restore, Extensions bawaan, chat history AI + streaming + @-mention file, Share, Status Bar lengkap, Command Palette. Bukan port literal codebase VS Code: Terminal asli, Git penuh, dan Extension Marketplace VS Code belum ada.")
+                    Text("CodePad v1.1.0 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v1.1: Live Server — tombol Go Live di tab HTML, server HTTP lokal di localhost:8080 (coba 8081+ kalau terpakai), panel preview kanan yang reload otomatis saat file disimpan, plus perintah Go Live / Stop Live Server di Command Palette. Bukan port literal codebase VS Code: Terminal asli, Git penuh, dan Extension Marketplace VS Code belum ada.")
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
             }

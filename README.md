@@ -1,4 +1,4 @@
-# CodePad v1.0.0 — Clone Tampilan VS Code untuk iPad
+# CodePad v1.1.0 — Clone Tampilan VS Code untuk iPad
 
 **CodePad** adalah clone tampilan VS Code untuk iPad, ditulis dari nol di **SwiftUI + Monaco Editor**.
 Bukan port literal codebase VS Code — baca bagian "Jujur: apa yang di-port" di bawah sebelum berharap lebih.
@@ -37,6 +37,7 @@ Bukan port literal codebase VS Code — baca bagian "Jujur: apa yang di-port" di
 | **Share / Export (v1.0)** | ✅ Tombol Share di Status Bar — share sheet sistem (Files, AirDrop, dll.) untuk file aktif (teks maupun gambar) |
 | **Status Bar lengkap (v1.0)** | ✅ Ukuran file, jumlah baris, kata + karakter (kalau Word Count aktif), Ln/Col, bahasa, UTF-8, **Saved / Unsaved** (check hijau / dot oranye). Di layar sempit, item nice-to-have disembunyikan supaya tidak meluber |
 | **Command Palette (v1.0)** | ✅ **Cmd+P** — cari file + 9 perintah nyata: Go to Line (`:12`), Toggle Word Wrap, Toggle Minimap, Change Theme, New File, Open Folder, Toggle AI Panel, Simpan, Buka Settings. Ketik `>` untuk mode perintah saja |
+| **Live Server (v1.1)** | ✅ **Go Live** — server HTTP lokal beneran (`NWListener`, Network framework) di `http://localhost:8080` (otomatis coba 8081–8085 kalau 8080 terpakai), melayani file statis dari folder yang dibuka. Tombol **Go Live** di tab bar saat file aktif `.html/.htm`, panel **preview kanan** (WKWebView) yang **reload otomatis saat file disimpan** (auto-save / Cmd+S / tap dot — berlaku juga untuk css/js/gambar di bawah root), toolbar preview (Refresh, Buka di Safari, Stop), indikator **● Live :8080** di Status Bar, perintah **Go Live / Stop Live Server** di Command Palette + menu Run (Cmd+Shift+L). File di luar root (Open File single) di-serve dari folder induk file itu. iOS akan minta izin **Local Network** saat pertama start — izinkan, kalau tidak server tetap jalan di localhost tapi Safari/perangkat lain mungkin tidak bisa terhubung |
 | GitHub Actions build unsigned `.ipa` | ✅ `macos-15`, Xcode 16, `CODE_SIGNING_ALLOWED=NO`, artifact `CodePad-unsigned-ipa` |
 
 ## Jujur: apa yang di-port, apa yang TIDAK
@@ -81,6 +82,11 @@ iPad (CodePad.app, SwiftUI)
 ├── EditorSettings / ExtensionSettings (v1.0) — UserDefaults: word wrap,
 │     minimap, font size, tema; toggle 4 extension bawaan
 ├── SnippetService (v1.0) — 16 snippet; ExtensionsView + TodoView (v1.0)
+├── LiveServer (v1.1) — NWListener TCP, port 8080–8085, MIME types,
+│     directory listing + index.html, tolak path traversal (..),
+│     Cache-Control: no-cache (untuk live reload)
+├── LivePreviewView (v1.1) — WKWebView preview kanan, reload otomatis
+│     saat FileStore.lastSavedAt berubah, toolbar Refresh/Safari/Stop
 └── TerminalPanel — Coming Soon (roadmap berikutnya)
 ```
 
@@ -209,6 +215,7 @@ Batasan Search: tidak mencari di folder `.git`, `node_modules`, `.build`, `Deriv
 - **v0.3.2 — Render Markdown jawaban AI.** ✅ SELESAI (jawaban AI tidak lagi tampil mentah dengan tanda `**` dan `` ` ``).
 - **v0.4 — AI Diff View (Accept / Revert).** ✅ SELESAI di versi ini (atas permintaan Yoga 28 Nov 2026: diff merah/hijau + Accept/Revert).
 - **v1.0 — Fitur besar-besaran.** ✅ SELESAI: Find in file, editor settings (wrap/minimap/font/tema), breadcrumbs, Explorer lengkap (Rename/Duplicate/Open File/Open Recent/session restore), template file, Extensions bawaan (4), AI chat history + streaming + @-mention, Share, Status Bar lengkap, Command Palette 9 perintah. Split editor sengaja di-skip (risiko sync dua WKWebView).
+- **v1.1 — Live Server / Run HTML.** ✅ SELESAI di versi ini (atas permintaan Yoga 30 Nov 2026): Go Live + preview kanan + live reload saat save. Lihat tabel di atas.
 - **Berikutnya — Terminal.** Terminal beneran (bukan palsu). Jalur yang dipertimbangkan: SSH ke laptop / code-server via Tailscale.
 - Setelah itu: Git, Monaco offline/bundled, split editor (kalau sudah bisa dites aman di device).
 
@@ -216,6 +223,16 @@ Batasan Search: tidak mencari di folder `.git`, `node_modules`, `.build`, `Deriv
 
 - ❌ **Build belum pernah jalan di GitHub Actions runner** — project dibuat manual (tanpa Mac/Xcode di sini), jadi klaim "build lolos" belum bisa dibuat sampai satu run Actions hijau. Kalau run pertama merah, baca log `xcodebuild` — kemungkinan besar soal `project.pbxproj` manual / scheme / versi Xcode runner.
 - ❌ **Belum dites di iPad fisik** — tampilan, Monaco di WKWebView, keyboard Cmd+S/Cmd+P, dan koneksi 9router via Tailscale baru bisa dipastikan setelah sideload.
-- ✅ Yang sudah dicek di sini: struktur file lengkap, `project.pbxproj` menyebut semua **26 file Swift** (termasuk 5 baru di v1.0: `EditorSettings`, `ExtensionSettings`, `SnippetService`, `ExtensionsView`, `TodoView`), semua ID pbxproj unik, nama scheme (`CodePad`) konsisten antara `.pbxproj` ↔ `.xcscheme` ↔ workflow YAML, `monaco.html` ada dan tidak ada placeholder kosong, workflow YAML valid, `Info.plist` valid via plistlib (ATS **hanya** `NSAllowsArbitraryLoads=true`, `UIRequiresFullScreen` dari v0.1.1 tidak diubah, versi 1.0.0 / build 9), `grep ignoresSafeArea` di `CodePad/` kosong, semua file Swift seimbang kurungnya (scanner string/comment-aware), `grep TODO` kosong (kecuali kata TODO di fitur TODO Highlighter itu sendiri).
+- ✅ Yang sudah dicek di sini: struktur file lengkap, `project.pbxproj` menyebut semua **28 file Swift** (termasuk 2 baru di v1.1: `LiveServer`, `LivePreviewView`), semua ID pbxproj unik (62 definisi), nama scheme (`CodePad`) konsisten antara `.pbxproj` ↔ `.xcscheme` ↔ workflow YAML, `monaco.html` ada dan tidak ada placeholder kosong, workflow YAML valid, `Info.plist` valid via plistlib (ATS **hanya** `NSAllowsArbitraryLoads=true`, `NSLocalNetworkUsageDescription` ada dan bukan key ATS, `UIRequiresFullScreen` dari v0.1.1 tidak diubah, versi 1.1.0 / build 11), `grep ignoresSafeArea` di `CodePad/` kosong, semua file Swift seimbang kurungnya (scanner string/comment-aware), `grep TODO` kosong (kecuali kata TODO di fitur TODO Highlighter itu sendiri).
 - ✅ **v0.3 sudah dites Yoga di iPad fisik 28 Nov 2026** (iPadOS 27.2.1, sideload via Sideloadly): Open Folder jalan (folder GTA 6 Lower Thirds terbuka), Settings + model picker GPT 6 Sol jalan — tapi ketemu 3 bug yang diperbaiki di v0.3.1 (ATS gagal lagi, status bar menumpuk tab bar, PNG tidak bisa dibaca).
 - ❌ **v1.0.0 belum dites di iPad fisik / runner** — Find in file, tema Monokai/Solarized, Rename/Duplicate, Open File single, session restore, Extensions, streaming AI ke 9router asli, ShareLink untuk file eksternal, dan Command Palette baru bisa dipastikan setelah sideload v1.0.0. Build GH Actions v1.0.0 juga belum jalan saat README ini ditulis.
+- ❌ **v1.1.0 belum dites di iPad fisik / runner** — apakah `NWListener` di port 8080 jalan di iPad fisik, apakah Safari bisa buka `http://localhost:8080`, apakah prompt izin Local Network muncul dan apa yang terjadi kalau ditolak, apakah live reload benar-benar jalan saat auto-save, dan apakah panel preview kanan tidak menyempitkan editor terlalu jauh di iPad. Build GH Actions v1.1.0 juga belum jalan saat README ini ditulis.
+
+## Batasan Live Server (v1.1, jujur)
+
+- **Server lokal di perangkat (localhost) — BUKAN hosting publik.** Perangkat lain di WiFi yang sama *mungkin* bisa mengakses lewat IP iPad `:8080`, tapi itu **belum terverifikasi** — jangan diandalkan; iOS / firewall bisa memblokirnya. Yang dijamin adalah preview di perangkat sendiri (`localhost`).
+- **Hanya file statis (HTML/CSS/JS client-side).** Tidak ada backend / Node / PHP: file `.php`/`.py` tidak dieksekusi, hanya di-serve sebagai teks. JavaScript di halaman berjalan di WKWebView/Safari seperti biasa (fetch relatif ke server jalan, karena halamannya di-serve lewat http, bukan `file://`).
+- **Live reload** hanya saat file tersimpan (auto-save 1 detik / Cmd+S / tap dot) dan hanya untuk file di bawah root server. Perubahan di file yang tidak di-load halaman (mis. file lain yang tidak di-`<link>`/`<script>`) tidak memicu apa-apa. Reload me-load ulang seluruh halaman — scroll / state JS di halaman ikut ter-reset.
+- **Port:** 8080 dulu, otomatis naik ke 8081–8085 kalau terpakai. Tidak ada setting port manual di v1.1.
+- **Server berhenti saat app ditutup / di-background terlalu lama** — iOS bisa mematikan background task; buka lagi CodePad dan pencet Go Live kalau preview mati.
+- **ATS 9router tidak terganggu:** `Info.plist` ATS tetap hanya `NSAllowsArbitraryLoads=true`. Key baru `NSLocalNetworkUsageDescription` **bukan** key ATS — kehadirannya tidak membuat sistem mengabaikan `NSAllowsArbitraryLoads` (aturan itu hanya berlaku untuk `NSAllowsLocalNetworking` / `NSAllowsArbitraryLoadsInWebContent` / `ForMedia`, ketiganya TIDAK ada di v1.1).

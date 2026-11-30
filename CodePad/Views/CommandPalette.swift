@@ -168,6 +168,22 @@ struct CommandPalette: View {
                     isPresented = false
                 }
             ),
+            PaletteCommand(
+                id: "golive", title: "Go Live — jalankan Live Server untuk file HTML aktif",
+                icon: "play.circle.fill", keywords: "go live run server preview html",
+                action: {
+                    NotificationCenter.default.post(name: .goLive, object: nil)
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "stoplive", title: "Stop Live Server",
+                icon: "stop.circle", keywords: "stop live server preview",
+                action: {
+                    NotificationCenter.default.post(name: .stopLiveServer, object: nil)
+                    isPresented = false
+                }
+            ),
         ]
     }
 

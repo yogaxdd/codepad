@@ -8,6 +8,7 @@ import SwiftUI
 /// overflowing (.lineLimit(1) + minimumScaleFactor as a second guard).
 struct StatusBar: View {
     @EnvironmentObject private var fileStore: FileStore
+    @EnvironmentObject private var liveServer: LiveServer
     /// Word count toggle (contract key, default true). @AppStorage reads
     /// the same key and re-renders the bar when another view flips it.
     @AppStorage("codepad.ext.wordCount") private var wordCountEnabled = true
@@ -34,6 +35,22 @@ struct StatusBar: View {
                     .font(.system(size: 12))
                 }
                 Spacer()
+                // v1.1: indikator Live Server — tap = buka/tutup preview.
+                // Stop server lewat tombol Stop di panel preview / Go Live.
+                if liveServer.isRunning {
+                    Button {
+                        NotificationCenter.default.post(name: .toggleLivePreview, object: nil)
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "circle.fill")
+                                .font(.system(size: 7))
+                                .foregroundColor(.green)
+                            Text("Live :\(liveServer.port)")
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .help("Live Server jalan di localhost:\(liveServer.port) — tap untuk buka/tutup preview")
+                }
                 if let tab = fileStore.activeTab {
                     if !tab.isImage {
                         Text("Ln \(tab.cursorLine), Col \(tab.cursorColumn)")

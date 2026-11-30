@@ -6,6 +6,7 @@ import UIKit
 /// call insertText on the same web view.
 struct EditorView: View {
     @EnvironmentObject private var fileStore: FileStore
+    @EnvironmentObject private var liveServer: LiveServer
     /// Dibaca supaya perubahan EditorSettings (wrap/minimap/font/tema)
     /// me-render ulang view ini -> MonacoWebView.updateUIView jalan dan
     /// menerapkan opsi baru ke Monaco. Nilai dibaca via .shared, bukan
@@ -46,9 +47,36 @@ struct EditorView: View {
                         }
                     }
                 }
-                // Tombol Find (A1). Split editor (A4) sengaja TIDAK ada:
-                // dua WKWebView untuk tab yang sama berisiko saling
-                // menimpa konten (lihat laporan v1.0).
+                // Tombol Go Live (v1.1): hanya saat tab aktif file HTML.
+                // Tap pertama = start server + buka preview; tap lagi
+                // saat server jalan = stop server. Split editor (A4)
+                // sengaja TIDAK ada: dua WKWebView untuk tab yang sama
+                // berisiko saling menimpa konten (lihat laporan v1.0).
+                if let tab = fileStore.activeTab, !tab.isImage,
+                   tab.file.fileExtension == "html" || tab.file.fileExtension == "htm" {
+                    Button {
+                        if liveServer.isRunning {
+                            NotificationCenter.default.post(name: .stopLiveServer, object: nil)
+                        } else {
+                            NotificationCenter.default.post(name: .goLive, object: nil)
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: liveServer.isRunning ? "stop.circle.fill" : "play.circle.fill")
+                                .font(.system(size: 12))
+                            Text(liveServer.isRunning ? "Stop" : "Go Live")
+                                .font(.system(size: 11, weight: .semibold))
+                        }
+                        .foregroundColor(liveServer.isRunning ? .red : .green)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background((liveServer.isRunning ? Color.red : Color.green).opacity(0.15))
+                        .cornerRadius(6)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 4)
+                    .help(liveServer.isRunning ? "Stop Live Server" : "Go Live — jalankan preview HTML ini")
+                }
+                // Tombol Find (A1).
                 if let tab = fileStore.activeTab, !tab.isImage {
                     Button { toggleFind() } label: {
                         Image(systemName: "magnifyingglass")
