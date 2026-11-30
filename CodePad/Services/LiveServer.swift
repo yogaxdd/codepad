@@ -70,10 +70,19 @@ final class LiveServer: ObservableObject {
 
     private func startListener(on port: UInt16, root: URL) {
         let parameters = NWParameters.tcp
-        // NWListener dengan port eksplisit; kalau port terpakai, state
-        // handler melaporkan .failed dan kita coba port berikutnya.
-        // (init NWListener tidak throwing — jangan pakai try? di sini.)
-        let listener = NWListener(using: parameters, on: NWEndpoint.Port(rawValue: port)!)
+        // NWListener dengan port eksplisit; init-nya throwing di SDK ini
+        // (build v1.1 gagal "call can throw" tanpa try) — gagal di sini
+        // langsung coba port berikutnya.
+        let listener: NWListener
+        do {
+            listener = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: port)!)
+        } catch {
+            DispatchQueue.main.async { [weak self] in
+                self?.errorText = "Port \(port) gagal (\(error.localizedDescription)) — mencoba port lain…"
+            }
+            tryNextPort()
+            return
+        }
         self.listener = listener
         listener.stateUpdateHandler = { [weak self] state in
             guard let self else { return }
