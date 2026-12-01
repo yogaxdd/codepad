@@ -34,6 +34,13 @@ struct MonacoWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
+        // Simpan dulu teks/bahasa terbaru — dipakai handler "ready" untuk
+        // push pertama (BUG v1.3.1: sebelum fix ini, kalau updateUIView
+        // jalan SEBELUM Monaco siap, guard di bawah return begitu saja
+        // dan teks tidak pernah tersimpan di mana pun, jadi editor kosong
+        // sampai tap kedua memicu updateUIView lagi).
+        context.coordinator.pendingText = text
+        context.coordinator.pendingLanguage = language
         // Only push from Swift when the coordinator says the editor is ready
         // and the value actually differs (avoids clobbering typing).
         guard context.coordinator.isReady else { return }
@@ -50,6 +57,10 @@ struct MonacoWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKScriptMessageHandler {
         var parent: MonacoWebView
         var isReady = false
+        /// Teks/bahasa terbaru dari updateUIView (juga saat belum ready) —
+        /// di-push sekali saat bridge "ready" (fix bug tap-2x v1.3.1).
+        var pendingText: String = ""
+        var pendingLanguage: String = "plaintext"
         /// Referensi lemah ke WKWebView — dipakai untuk menerapkan
         /// EditorSettings tepat saat bridge "ready" (updateUIView belum
         /// tentu terpanggil lagi setelah itu).
@@ -80,10 +91,14 @@ struct MonacoWebView: UIViewRepresentable {
                 isReady = true
                 lastPushedText = nil
                 lastOptions = nil
-                // Terapkan setting tersimpan segera — updateUIView belum
-                // tentu jalan lagi setelah ready.
+                // Push isi file SEKARANG — updateUIView belum tentu
+                // terpanggil lagi setelah ready (inilah bug "tap 2x":
+                // updateUIView yang pertama lewat sebelum Monaco siap,
+                // ready dulu cuma menerapkan EditorSettings, isi file
+                // baru ke-push di updateUIView berikutnya).
                 DispatchQueue.main.async {
                     if let webView = self.webView {
+                        self.syncIfNeeded(webView: webView, text: self.pendingText, language: self.pendingLanguage)
                         self.applyEditorOptions(webView: webView)
                     }
                 }

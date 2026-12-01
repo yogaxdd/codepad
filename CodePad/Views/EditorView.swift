@@ -157,7 +157,7 @@ struct EditorView: View {
                 VStack(spacing: 12) {
                     Image(systemName: "doc.text")
                         .font(.system(size: 48)).foregroundColor(Color(white: 0.3))
-                    Text("CodePad v1.0").font(.system(size: 20, weight: .semibold)).foregroundColor(.white)
+                    Text("CodePad v1.3.1").font(.system(size: 20, weight: .semibold)).foregroundColor(.white)
                     Text("Buka file dari Explorer, atau tekan Cmd+P untuk mencari file.")
                         .font(.system(size: 13)).foregroundColor(Color(white: 0.6))
                     Text("AI Agent: ikon sparkles di kiri • Settings: Cmd+,")
