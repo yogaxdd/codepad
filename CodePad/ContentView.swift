@@ -18,36 +18,46 @@ struct ContentView: View {
     @State private var showHistory = false
     @State private var showZen = false
 
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                // Zen Mode (v1.4): sembunyikan Activity Bar + Sidebar.
-                if !showZen {
-                    ActivityBar(selected: $activity, onAISelected: { showAIPanel.toggle() })
-                    SidebarView(selected: $activity)
-                }
-                VStack(spacing: 0) {
-                    EditorView()
-                    if showTerminal {
-                        Divider().background(Color(white: 0.15))
-                        TerminalPanel()
-                    }
-                }
-                if showAIPanel {
+    /// Workbench utama (Activity Bar + Sidebar + Editor/Terminal +
+    /// panel kanan). Dipisah dari `body` supaya compiler tidak harus
+    /// type-check satu ekspresi raksasa (fix build v1.4).
+    private var workbench: some View {
+        HStack(spacing: 0) {
+            // Zen Mode (v1.4): sembunyikan Activity Bar + Sidebar.
+            if !showZen {
+                ActivityBar(selected: $activity, onAISelected: { showAIPanel.toggle() })
+                SidebarView(selected: $activity)
+            }
+            VStack(spacing: 0) {
+                EditorView()
+                if showTerminal {
                     Divider().background(Color(white: 0.15))
-                    AIAgentPanel()
-                }
-                // v1.1: panel preview Live Server (kanan, ala VS Code).
-                if showLivePreview {
-                    Divider().background(Color(white: 0.15))
-                    LivePreviewView()
-                }
-                // v1.4: panel Markdown Preview (kanan, seperti Live Preview).
-                if showMarkdownPreview {
-                    Divider().background(Color(white: 0.15))
-                    MarkdownPreviewView()
+                    TerminalPanel()
                 }
             }
+            if showAIPanel {
+                Divider().background(Color(white: 0.15))
+                AIAgentPanel()
+            }
+            // v1.1: panel preview Live Server (kanan, ala VS Code).
+            if showLivePreview {
+                Divider().background(Color(white: 0.15))
+                LivePreviewView()
+            }
+            // v1.4: panel Markdown Preview (kanan, seperti Live Preview).
+            if showMarkdownPreview {
+                Divider().background(Color(white: 0.15))
+                MarkdownPreviewView()
+            }
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // v1.4.1: workbench dipisah ke computed property sendiri —
+            // body yang satu ekspresi raksasa bikin compiler Swift
+            // "unable to type-check in reasonable time" (build v1.4 gagal).
+            workbench
             // Zen Mode (v1.4): sembunyikan Status Bar juga.
             if !showZen {
                 StatusBar()

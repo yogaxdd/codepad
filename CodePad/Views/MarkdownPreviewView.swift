@@ -127,7 +127,10 @@ private struct MarkdownPreviewWebView: UIViewRepresentable {
         private var lastRenderedMarkdown: String?
         private var lastToken: Int?
 
-        init(parent: MarkdownPreviewView.MarkdownPreviewWebView) { self.parent = parent }
+        // MarkdownPreviewWebView adalah struct file-scope (private),
+        // BUKAN nested type MarkdownPreviewView — path bertitik di sini
+        // yang bikin build v1.4 gagal ("not a member type").
+        init(parent: MarkdownPreviewWebView) { self.parent = parent }
 
         func userContentController(_ controller: WKUserContentController,
                                    didReceive message: WKScriptMessage) {
