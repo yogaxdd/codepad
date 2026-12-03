@@ -70,35 +70,37 @@ struct ContentView: View {
         }
     }
 
-    var body: some View {
+    /// Layout dasar: workbench + Status Bar, tanpa modifier apa pun.
+    private var rootLayout: some View {
         VStack(spacing: 0) {
-            // v1.4.1: workbench dipisah ke computed property sendiri —
-            // body yang satu ekspresi raksasa bikin compiler Swift
-            // "unable to type-check in reasonable time" (build v1.4 gagal).
             workbench
             // Zen Mode (v1.4): sembunyikan Status Bar juga.
             if !showZen {
                 StatusBar()
             }
         }
-        // Tombol keluar Zen (v1.4): pill kecil di pojok kanan atas —
-        // kalau tidak ada ini, user tidak bisa keluar tanpa Command Palette.
-        .overlay(alignment: .topTrailing) {
+    }
+
+    /// Pill "Keluar Zen" di pojok kanan atas (tanpa ini user tidak bisa
+    /// keluar tanpa Command Palette).
+    private var zenExitButton: some View {
+        Group {
             if showZen {
-                Button("Keluar Zen") {
-                    showZen = false
-                }
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.white)
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(Color.black.opacity(0.6))
-                .cornerRadius(14)
-                .buttonStyle(.plain)
-                .padding(10)
+                Button("Keluar Zen") { showZen = false }
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Color.black.opacity(0.6))
+                    .cornerRadius(14)
+                    .buttonStyle(.plain)
+                    .padding(10)
             }
         }
-        .background(Color(hex: 0x1E1E1E))
-        .overlay {
+    }
+
+    /// Overlay Command Palette (dim background + palette di atas).
+    private var paletteOverlay: some View {
+        Group {
             if showCommandPalette {
                 ZStack {
                     Color.black.opacity(0.45)
@@ -111,72 +113,28 @@ struct ContentView: View {
                 }
             }
         }
+    }
+
+    var body: some View {
+        rootLayout
+            .overlay(alignment: .topTrailing) { zenExitButton }
+        .background(Color(hex: 0x1E1E1E))
+        .overlay { paletteOverlay }
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $showHistory) { HistoryView() }
-        .onReceive(NotificationCenter.default.publisher(for: .toggleMarkdownPreview)) { _ in
-            showMarkdownPreview.toggle()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .showFileHistory)) { _ in
-            showHistory = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .toggleZenMode)) { _ in
-            showZen.toggle()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .openSettings)) { _ in
-            showSettings = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .openCommandPalette)) { _ in
-            showCommandPalette = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .toggleTerminal)) { _ in
-            showTerminal.toggle()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .runActiveFile)) { _ in
-            // v1.2: buka panel terminal dulu (TerminalPanel hanya menerima
-            // notifikasi saat ter-mount), baru minta eksekusi file aktif.
-            showTerminal = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                NotificationCenter.default.post(name: .terminalExecuteRunFile, object: nil)
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .toggleAIPanel)) { _ in
-            showAIPanel.toggle()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .toggleLivePreview)) { _ in
-            showLivePreview.toggle()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .goLive)) { _ in
-            goLive()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .stopLiveServer)) { _ in
-            liveServer.stop()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .insertSnippet)) { note in
-            // v1.0: Snippet Pack — sisipkan snippet di akhir file aktif
-            // (fallback yang sama seperti Apply AI; Monaco insert-at-cursor
-            // tidak bisa dipanggil dari sini karena WKWebView milik EditorView).
-            guard let text = note.userInfo?["text"] as? String else { return }
-            guard var tab = fileStore.activeTab, !tab.isImage else { return }
-            tab.content += (tab.content.isEmpty ? "" : "\n") + text
-            tab.isDirty = true
-            fileStore.activeTab = tab
-            fileStore.scheduleAutoSave(for: tab.id)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .applyAIToEditor)) { note in
-            // v0.1: "Apply ke editor" appends the AI reply to the active tab.
-            // The Monaco bridge itself inserts at cursor when the editor is
-            // focused; appending to the tab content is the reliable fallback
-            // and is what the user sees saved on Cmd+S.
-            guard let text = note.userInfo?["text"] as? String else { return }
-            guard var tab = fileStore.activeTab, !tab.isImage else { return }
-            // v1.4: snapshot dulu — Apply AI bisa di-undo lewat Riwayat.
-            fileStore.snapshotActiveTab(source: "Apply AI")
-            tab.content += (tab.content.isEmpty ? "" : "\n") + text
-            tab.isDirty = true
-            fileStore.activeTab = tab
-            // v0.3: Apply AI juga memicu auto-save (kalau aktif).
-            fileStore.scheduleAutoSave(for: tab.id)
-        }
+        .modifier(NotificationsModifier(
+            showMarkdownPreview: $showMarkdownPreview,
+            showHistory: $showHistory,
+            showZen: $showZen,
+            showSettings: $showSettings,
+            showCommandPalette: $showCommandPalette,
+            showTerminal: $showTerminal,
+            showAIPanel: $showAIPanel,
+            showLivePreview: $showLivePreview,
+            onGoLive: { goLive() },
+            onStopLiveServer: { liveServer.stop() }
+        ))
+
         .onAppear {
             // First launch: open the sample README so the editor is not empty.
             if fileStore.openTabs.isEmpty,
@@ -208,6 +166,89 @@ struct ContentView: View {
             liveServer.start(root: liveRoot())
         }
         showLivePreview = true
+    }
+}
+
+/// Semua langganan NotificationCenter ContentView, dipisah ke
+/// ViewModifier sendiri (v1.4.3): 13x `.onReceive` di dalam rantai
+/// modifier `body` adalah yang bikin compiler timeout — error-nya
+/// menunjuk `var body` itu sendiri (ContentView.swift:73, run v1.4.2).
+/// Di sini rantai dipecah dua langkah supaya tiap ekspresi tetap kecil.
+private struct NotificationsModifier: ViewModifier {
+    @EnvironmentObject private var fileStore: FileStore
+    @Binding var showMarkdownPreview: Bool
+    @Binding var showHistory: Bool
+    @Binding var showZen: Bool
+    @Binding var showSettings: Bool
+    @Binding var showCommandPalette: Bool
+    @Binding var showTerminal: Bool
+    @Binding var showAIPanel: Bool
+    @Binding var showLivePreview: Bool
+    var onGoLive: () -> Void
+    var onStopLiveServer: () -> Void
+
+    func body(content: Content) -> some View {
+        let step1 = content
+            .onReceive(NotificationCenter.default.publisher(for: .toggleMarkdownPreview)) { _ in
+                showMarkdownPreview.toggle()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .showFileHistory)) { _ in
+                showHistory = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .toggleZenMode)) { _ in
+                showZen.toggle()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .openSettings)) { _ in
+                showSettings = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .openCommandPalette)) { _ in
+                showCommandPalette = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .toggleTerminal)) { _ in
+                showTerminal.toggle()
+            }
+        return step1
+            .onReceive(NotificationCenter.default.publisher(for: .runActiveFile)) { _ in
+                // v1.2: buka panel terminal dulu (TerminalPanel hanya
+                // menerima notifikasi saat ter-mount), baru minta eksekusi.
+                showTerminal = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    NotificationCenter.default.post(name: .terminalExecuteRunFile, object: nil)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .toggleAIPanel)) { _ in
+                showAIPanel.toggle()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .toggleLivePreview)) { _ in
+                showLivePreview.toggle()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .goLive)) { _ in
+                onGoLive()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .stopLiveServer)) { _ in
+                onStopLiveServer()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .insertSnippet)) { note in
+                // v1.0: Snippet Pack — sisipkan snippet di akhir file aktif.
+                guard let text = note.userInfo?["text"] as? String else { return }
+                guard var tab = fileStore.activeTab, !tab.isImage else { return }
+                tab.content += (tab.content.isEmpty ? "" : "\n") + text
+                tab.isDirty = true
+                fileStore.activeTab = tab
+                fileStore.scheduleAutoSave(for: tab.id)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .applyAIToEditor)) { note in
+                // v0.1: "Apply ke editor" appends the AI reply.
+                guard let text = note.userInfo?["text"] as? String else { return }
+                guard var tab = fileStore.activeTab, !tab.isImage else { return }
+                // v1.4: snapshot dulu — Apply AI bisa di-undo lewat Riwayat.
+                fileStore.snapshotActiveTab(source: "Apply AI")
+                tab.content += (tab.content.isEmpty ? "" : "\n") + text
+                tab.isDirty = true
+                fileStore.activeTab = tab
+                // v0.3: Apply AI juga memicu auto-save (kalau aktif).
+                fileStore.scheduleAutoSave(for: tab.id)
+            }
     }
 }
 
