@@ -20,6 +20,13 @@ struct CodePadApp: App {
                 Button("Save") { fileStore.saveActiveTabCommand() }
                     .keyboardShortcut("s", modifiers: .command)
             }
+            // v1.4: Format Document (Cmd+Shift+F) — formatter bawaan Monaco.
+            CommandMenu("Edit") {
+                Button("Format Document") {
+                    NotificationCenter.default.post(name: .formatDocument, object: nil)
+                }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+            }
             // v1.1: Go Live — jalankan Live Server untuk file HTML aktif.
             // v1.2: Run File Aktif (.js/.py) + Terminal.
             CommandMenu("Run") {
@@ -44,6 +51,10 @@ struct CodePadApp: App {
                     NotificationCenter.default.post(name: .openSettings, object: nil)
                 }
                 .keyboardShortcut(",", modifiers: .command)
+                // v1.4: Zen Mode — editor fullscreen tanpa panel.
+                Button("Toggle Zen Mode") {
+                    NotificationCenter.default.post(name: .toggleZenMode, object: nil)
+                }
             }
         }
     }

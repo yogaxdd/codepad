@@ -23,6 +23,12 @@ struct EditorView: View {
     // --- Breadcrumbs (v1.0, A3): path folder terakhir yang disalin. ---
     @State private var copiedPath: String?
 
+    // --- Format Document (v1.4): token naik tiap kali format diminta;
+    // pesan hasil tampil sebentar di tab bar, lalu hilang sendiri. ---
+    @State private var formatToken = 0
+    @State private var formatMessage: String?
+    @State private var formatMessageIsError = false
+
     var body: some View {
         VStack(spacing: 0) {
             // --- Breadcrumbs (A3): root > subfolder > ... > file ---
@@ -97,6 +103,52 @@ struct EditorView: View {
                     .padding(.trailing, 4)
                     .help(liveServer.isRunning ? "Stop Live Server" : "Go Live — jalankan preview HTML ini")
                 }
+                // Tombol Preview Markdown (v1.4): hanya file .md.
+                if let tab = fileStore.activeTab, !tab.isImage,
+                   tab.file.fileExtension == "md" || tab.file.fileExtension == "markdown" {
+                    Button {
+                        NotificationCenter.default.post(name: .toggleMarkdownPreview, object: nil)
+                    } label: {
+                        Image(systemName: "eye")
+                            .font(.system(size: 12))
+                            .foregroundColor(Color(white: 0.6))
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Preview Markdown di panel kanan")
+                }
+                // Tombol Format Document (v1.4): formatter bawaan Monaco.
+                if let tab = fileStore.activeTab, !tab.isImage {
+                    Button { requestFormat() } label: {
+                        Image(systemName: "paintbrush")
+                            .font(.system(size: 12))
+                            .foregroundColor(Color(white: 0.6))
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Format Document (Cmd+Shift+F)")
+                }
+                // Tombol Riwayat File (v1.4): snapshot sebelum perubahan AI.
+                if let tab = fileStore.activeTab, !tab.isImage {
+                    Button {
+                        NotificationCenter.default.post(name: .showFileHistory, object: nil)
+                    } label: {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.system(size: 12))
+                            .foregroundColor(Color(white: 0.6))
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Riwayat file — pulihkan isi sebelum perubahan AI")
+                }
+                // Pesan hasil Format (v1.4): tampil 2 detik, lalu hilang.
+                if let msg = formatMessage {
+                    Text(msg)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(formatMessageIsError ? .orange : .green)
+                        .lineLimit(1)
+                        .padding(.trailing, 4)
+                }
                 // Tombol Find (A1).
                 if let tab = fileStore.activeTab, !tab.isImage {
                     Button { toggleFind() } label: {
@@ -141,7 +193,10 @@ struct EditorView: View {
                             fileStore.activeTab = t
                         },
                         revealLine: fileStore.pendingJumpLine,
-                        onRevealConsumed: { fileStore.pendingJumpLine = nil }
+                        onRevealConsumed: { fileStore.pendingJumpLine = nil },
+                        formatToken: formatToken,
+                        onFormatConsumed: { formatToken = 0 },
+                        onFormatResult: { status, message in handleFormatResult(status: status, message: message) }
                     )
                     // v0.3.1: satu WKWebView per tab. Sebelumnya satu web view
                     // dipakai ulang untuk semua tab; saat ganti tab, konten
@@ -169,6 +224,9 @@ struct EditorView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .toggleFind)) { _ in
             toggleFind()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .formatDocument)) { _ in
+            requestFormat()
         }
         .onChange(of: findQuery) { _, _ in currentMatchIndex = 0 }
         .onChange(of: fileStore.activeTabID) { _, _ in currentMatchIndex = 0 }
@@ -292,6 +350,44 @@ struct EditorView: View {
         }
     }
 
+    // MARK: - Format Document (v1.4)
+
+    /// Minta format sekali: naikkan token → MonacoWebView.updateUIView
+    /// memanggil coordinator.formatDocument() → monaco.html.
+    private func requestFormat() {
+        guard let tab = fileStore.activeTab, !tab.isImage else { return }
+        formatToken += 1
+    }
+
+    /// Hasil format dari JS (via MonacoWebView.onFormatResult).
+    /// "ok" → pesan hijau sebentar; sisanya → lastError yang jelas,
+    /// jangan klaim berhasil kalau formatter tidak ada.
+    private func handleFormatResult(status: String, message: String?) {
+        switch status {
+        case "ok":
+            showTransientFormatMessage("✓ Diformat", isError: false)
+        case "no-formatter":
+            let lang = fileStore.activeTab?.language ?? "bahasa ini"
+            fileStore.lastError = "Tidak ada formatter untuk \(lang) — coba file JS/JSON/HTML/CSS."
+            showTransientFormatMessage("Tidak ada formatter", isError: true)
+        case "not-ready":
+            fileStore.lastError = "Editor belum siap — coba Format lagi sebentar lagi."
+            showTransientFormatMessage("Editor belum siap", isError: true)
+        default:
+            fileStore.lastError = "Format gagal: \(message ?? "error tidak diketahui")"
+            showTransientFormatMessage("Format gagal", isError: true)
+        }
+    }
+
+    private func showTransientFormatMessage(_ text: String, isError: Bool) {
+        formatMessage = text
+        formatMessageIsError = isError
+        Task {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            if formatMessage == text { formatMessage = nil }
+        }
+    }
+
     /// Lompat ke match ke-`index` (cycling): pakai mekanisme revealLine
     /// yang sudah ada (pendingJumpLine + cursorLine), sama seperti
     /// Code Search v0.3.
@@ -363,6 +459,9 @@ extension Notification.Name {
     /// Toggle Find bar di EditorView (dipakai tombol kaca pembesar; siap
     /// dipanggil dari .commands Cmd+F tanpa mengedit CodePadApp).
     static let toggleFind = Notification.Name("CodePad.toggleFind")
+    /// Format Document (v1.4): EditorView menaikkan formatToken.
+    /// Dipakai tombol Format, Command Palette, dan menu Edit Cmd+Shift+F.
+    static let formatDocument = Notification.Name("CodePad.formatDocument")
 }
 
 private struct EditorTabView: View {

@@ -145,6 +145,8 @@ struct SidebarView: View {
                     .padding()
             case .extensions:
                 ExtensionsView()
+            case .outline:
+                OutlineView()
             }
         }
         .frame(width: 260)

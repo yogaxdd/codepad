@@ -108,7 +108,7 @@ struct SettingsView: View {
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
                 Section(header: Text("Tentang")) {
-                    Text("CodePad v1.3.0 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v1.3: Python lokal via Pyodide (WASM, butuh internet pertama kali) + Node-shim untuk JS lokal (setTimeout/process/Buffer; require tetap butuh Remote). v1.2: Terminal — panel bawah dengan mode Lokal (JS) dan Remote (Node/Python beneran lewat codepad-runner di VPS, folder codepad-runner/ di repo). v1.1: Live Server localhost:8080 + preview kanan auto-reload. Bukan port literal codebase VS Code: Git penuh dan Extension Marketplace VS Code belum ada.")
+                    Text("CodePad v1.4.0 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v1.4: Markdown Preview (marked.js), Format Document (formatter bawaan Monaco), Outline (Swift/JS/Python/Markdown/HTML), Riwayat File (undo perubahan AI, di memori saja), Zen Mode, cabang git asli dari .git/HEAD. v1.3: Python lokal via Pyodide (WASM, butuh internet pertama kali) + Node-shim untuk JS lokal (setTimeout/process/Buffer; require tetap butuh Remote). v1.2: Terminal — panel bawah dengan mode Lokal (JS) dan Remote (Node/Python beneran lewat codepad-runner di VPS, folder codepad-runner/ di repo). v1.1: Live Server localhost:8080 + preview kanan auto-reload. Bukan port literal codebase VS Code: Git penuh dan Extension Marketplace VS Code belum ada.")
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
             }

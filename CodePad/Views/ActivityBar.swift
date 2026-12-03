@@ -5,7 +5,7 @@ import SwiftUI
 /// Extensions TIDAK ada di v0.1 — pindah ke roadmap berikutnya. Ikonnya disisakan
 /// abu-abu non-aktif bertuliskan "Soon", tanpa sistem extension sama sekali.
 enum ActivityItem: String, CaseIterable, Identifiable {
-    case explorer, search, sourceControl, ai, extensions
+    case explorer, search, sourceControl, ai, extensions, outline
     var id: String { rawValue }
     var icon: String {
         switch self {
@@ -14,6 +14,7 @@ enum ActivityItem: String, CaseIterable, Identifiable {
         case .sourceControl: return "arrow.triangle.branch"
         case .ai: return "sparkles"
         case .extensions: return "square.stack.3d.up"
+        case .outline: return "list.bullet"
         }
     }
     var label: String {
@@ -23,6 +24,7 @@ enum ActivityItem: String, CaseIterable, Identifiable {
         case .sourceControl: return "Source Control"
         case .ai: return "AI Agent"
         case .extensions: return "Extensions"
+        case .outline: return "Outline"
         }
     }
 }

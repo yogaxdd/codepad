@@ -15,6 +15,14 @@ struct MonacoWebView: UIViewRepresentable {
     /// Baris yang harus di-reveal (dari Code Search). Dikonsumsi sekali.
     var revealLine: Int? = nil
     var onRevealConsumed: () -> Void = {}
+    /// Format Document (v1.4): token naik tiap kali user minta format
+    /// (tombol / Cmd+Shift+F / Command Palette). Dikonsumsi sekali,
+    /// pola yang sama seperti revealLine.
+    var formatToken: Int = 0
+    var onFormatConsumed: () -> Void = {}
+    /// Hasil format dari JS: status ("ok" / "no-formatter" / "error" /
+    /// "not-ready") + pesan error kalau ada.
+    var onFormatResult: (String, String?) -> Void = { _, _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
@@ -52,6 +60,14 @@ struct MonacoWebView: UIViewRepresentable {
             context.coordinator.revealLine(webView: webView, line: line)
             DispatchQueue.main.async { onRevealConsumed() }
         }
+        // Format Document (v1.4): token naik = minta format sekali.
+        // Guard `formatToken != 0` penting: onFormatConsumed mengembalikan
+        // token ke 0, dan tanpa guard itu 0 akan dianggap token baru.
+        if formatToken != 0 && formatToken != context.coordinator.lastFormatToken {
+            context.coordinator.lastFormatToken = formatToken
+            context.coordinator.formatDocument(webView: webView)
+            DispatchQueue.main.async { onFormatConsumed() }
+        }
     }
 
     final class Coordinator: NSObject, WKScriptMessageHandler {
@@ -68,6 +84,8 @@ struct MonacoWebView: UIViewRepresentable {
         private var lastPushedText: String?
         private var lastLanguage: String?
         private var lastRevealedLine: Int?
+        /// Format Document (v1.4): token terakhir yang sudah dijalankan.
+        var lastFormatToken: Int = 0
         /// Snapshot opsi editor terakhir yang dikirim ke JS; nil = belum
         /// pernah dikirim (paksa kirim pertama kali setelah ready).
         private var lastOptions: EditorOptions?
@@ -111,6 +129,11 @@ struct MonacoWebView: UIViewRepresentable {
                 let line = dict["line"] as? Int ?? 1
                 let col = dict["column"] as? Int ?? 1
                 DispatchQueue.main.async { self.parent.onCursorChange(line, col) }
+            case "formatResult":
+                // Format Document (v1.4): teruskan status ke EditorView.
+                let status = dict["status"] as? String ?? "error"
+                let message = dict["message"] as? String
+                DispatchQueue.main.async { self.parent.onFormatResult(status, message) }
             default: break
             }
         }
@@ -137,6 +160,14 @@ struct MonacoWebView: UIViewRepresentable {
             guard lastRevealedLine != line else { return }
             lastRevealedLine = line
             webView.evaluateJavaScript("window.revealLine(\(line));", completionHandler: nil)
+        }
+
+        /// Format Document (v1.4): panggil window.formatDocument() di
+        /// monaco.html. Hasilnya kembali lewat postMessage "formatResult"
+        /// (ok / no-formatter / error / not-ready) — isi baru mengalir
+        /// lewat contentChanged seperti ketikan biasa, jangan ditimpa.
+        func formatDocument(webView: WKWebView) {
+            webView.evaluateJavaScript("window.formatDocument();", completionHandler: nil)
         }
 
         /// Called by AIAgentPanel "Apply ke editor" — inserts text at cursor.

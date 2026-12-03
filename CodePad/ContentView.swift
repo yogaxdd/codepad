@@ -13,12 +13,19 @@ struct ContentView: View {
     @State private var showCommandPalette = false
     @State private var showSettings = false
     @State private var showLivePreview = false
+    // v1.4: Markdown Preview (panel kanan) + Riwayat File (sheet) + Zen.
+    @State private var showMarkdownPreview = false
+    @State private var showHistory = false
+    @State private var showZen = false
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                ActivityBar(selected: $activity, onAISelected: { showAIPanel.toggle() })
-                SidebarView(selected: $activity)
+                // Zen Mode (v1.4): sembunyikan Activity Bar + Sidebar.
+                if !showZen {
+                    ActivityBar(selected: $activity, onAISelected: { showAIPanel.toggle() })
+                    SidebarView(selected: $activity)
+                }
                 VStack(spacing: 0) {
                     EditorView()
                     if showTerminal {
@@ -35,8 +42,32 @@ struct ContentView: View {
                     Divider().background(Color(white: 0.15))
                     LivePreviewView()
                 }
+                // v1.4: panel Markdown Preview (kanan, seperti Live Preview).
+                if showMarkdownPreview {
+                    Divider().background(Color(white: 0.15))
+                    MarkdownPreviewView()
+                }
             }
-            StatusBar()
+            // Zen Mode (v1.4): sembunyikan Status Bar juga.
+            if !showZen {
+                StatusBar()
+            }
+        }
+        // Tombol keluar Zen (v1.4): pill kecil di pojok kanan atas —
+        // kalau tidak ada ini, user tidak bisa keluar tanpa Command Palette.
+        .overlay(alignment: .topTrailing) {
+            if showZen {
+                Button("Keluar Zen") {
+                    showZen = false
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.white)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(Color.black.opacity(0.6))
+                .cornerRadius(14)
+                .buttonStyle(.plain)
+                .padding(10)
+            }
         }
         .background(Color(hex: 0x1E1E1E))
         .overlay {
@@ -53,6 +84,16 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(isPresented: $showHistory) { HistoryView() }
+        .onReceive(NotificationCenter.default.publisher(for: .toggleMarkdownPreview)) { _ in
+            showMarkdownPreview.toggle()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .showFileHistory)) { _ in
+            showHistory = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .toggleZenMode)) { _ in
+            showZen.toggle()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .openSettings)) { _ in
             showSettings = true
         }
@@ -100,6 +141,8 @@ struct ContentView: View {
             // and is what the user sees saved on Cmd+S.
             guard let text = note.userInfo?["text"] as? String else { return }
             guard var tab = fileStore.activeTab, !tab.isImage else { return }
+            // v1.4: snapshot dulu — Apply AI bisa di-undo lewat Riwayat.
+            fileStore.snapshotActiveTab(source: "Apply AI")
             tab.content += (tab.content.isEmpty ? "" : "\n") + text
             tab.isDirty = true
             fileStore.activeTab = tab
@@ -138,4 +181,10 @@ struct ContentView: View {
         }
         showLivePreview = true
     }
+}
+
+extension Notification.Name {
+    /// Toggle Zen Mode (v1.4): ContentView menyembunyikan/menampilkan
+    /// Activity Bar + Sidebar + Status Bar. Didefinisikan sekali di sini.
+    static let toggleZenMode = Notification.Name("CodePad.toggleZenMode")
 }

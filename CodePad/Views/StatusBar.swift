@@ -24,7 +24,9 @@ struct StatusBar: View {
                 if !veryNarrow {
                     HStack(spacing: 4) {
                         Image(systemName: "arrow.triangle.branch").font(.system(size: 11))
-                        Text("main").font(.system(size: 12))
+                        // v1.4: cabang git asli dari .git/HEAD (FileStore
+                        // refreshGitBranch); kalau tidak ada .git → "main".
+                        Text(fileStore.gitBranch).font(.system(size: 12))
                     }
                     HStack(spacing: 4) {
                         Image(systemName: "xmark.circle").font(.system(size: 11))
@@ -107,6 +109,14 @@ struct StatusBar: View {
                 }
                 .buttonStyle(.plain)
                 .help("Toggle Terminal")
+                // Zen Mode (v1.4): sembunyikan Activity Bar + Sidebar +
+                // Status Bar; keluar lewat tombol "Keluar Zen" di pojok
+                // editor atau Command Palette yang sama.
+                Button { NotificationCenter.default.post(name: .toggleZenMode, object: nil) } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 11))
+                }
+                .buttonStyle(.plain)
+                .help("Zen Mode — editor fullscreen, tanpa panel")
             }
             .font(.system(size: 12))
             .foregroundColor(.white)

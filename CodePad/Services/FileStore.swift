@@ -57,6 +57,30 @@ final class FileStore: ObservableObject {
     /// Folder terakhir yang dibuka (B8) — max 5, terbaru di depan.
     @Published var recentFolders: [RecentFolder] = []
 
+    /// Satu snapshot isi file (v1.4, File History). Dibuat SEBELUM Diff
+    /// Accept / Apply AI, supaya perubahan AI selalu bisa dikembalikan.
+    struct FileSnapshot: Identifiable {
+        let id = UUID()
+        /// File yang di-snapshot (URL saat snapshot dibuat).
+        let fileURL: URL
+        let fileName: String
+        let content: String
+        let date: Date
+        /// "Diff Accept" / "Apply AI" / "Sebelum pulihkan".
+        let source: String
+    }
+
+    /// Riwayat snapshot — DI MEMORI SAJA (hilang saat app ditutup,
+    /// dicatat jujur di README). Maks 10 per file, maks 100KB per
+    /// snapshot (lebih besar di-skip diam-diam).
+    @Published var historySnapshots: [FileSnapshot] = []
+    private static let maxSnapshotsPerFile = 10
+    private static let maxSnapshotBytes = 100_000
+
+    /// Cabang git folder aktif (v1.4) — dibaca dari .git/HEAD saat
+    /// refresh(); kalau tidak ada .git → "main" (tampilan lama).
+    @Published var gitBranch: String = "main"
+
     private static let bookmarkKey = "codepad.folderBookmark"
     private static let recentFoldersKey = "codepad.recentFolders"
     private static let openTabsKey = "codepad.openTabs"
@@ -298,6 +322,7 @@ final class FileStore: ObservableObject {
 
     func refresh() {
         rootItems = loadChildren(of: rootURL, depth: 0)
+        refreshGitBranch()
     }
 
     private func loadChildren(of url: URL, depth: Int) -> [FileItem] {
@@ -412,13 +437,90 @@ final class FileStore: ObservableObject {
     /// tab dengan konten baru, tandai dirty, picu auto-save (kalau ON).
     /// Tab gambar ditolak (tidak punya konten teks). Revert dilakukan
     /// dengan TIDAK memanggil ini — tutup DiffView tanpa Accept.
+    /// v1.4: snapshot dulu, supaya Accept bisa di-undo lewat Riwayat.
     func applyDiffResult(newContent: String) {
         guard var tab = activeTab, !tab.isImage else { return }
         guard tab.content != newContent else { return }
+        snapshotActiveTab(source: "Diff Accept")
         tab.content = newContent
         tab.isDirty = true
         activeTab = tab
         scheduleAutoSave(for: tab.id)
+    }
+
+    // MARK: - File History (v1.4)
+
+    /// Simpan snapshot isi tab aktif (sebelum perubahan AI). Dipanggil
+    /// dari applyDiffResult ("Diff Accept") dan dari handler Apply AI di
+    /// ContentView ("Apply AI"). Snapshot >100KB di-skip diam-diam;
+    /// per file hanya 10 snapshot terbaru yang disimpan.
+    func snapshotActiveTab(source: String) {
+        guard let tab = activeTab, !tab.isImage else { return }
+        guard tab.content.utf8.count <= Self.maxSnapshotBytes else { return }
+        historySnapshots.append(FileSnapshot(
+            fileURL: tab.file.url, fileName: tab.file.name,
+            content: tab.content, date: Date(), source: source))
+        // Potong per file ke 10 terbaru (yang lama dibuang).
+        var kept: [FileSnapshot] = []
+        var counts: [URL: Int] = [:]
+        for snap in historySnapshots.reversed() {
+            let n = counts[snap.fileURL, default: 0]
+            guard n < Self.maxSnapshotsPerFile else { continue }
+            counts[snap.fileURL] = n + 1
+            kept.append(snap)
+        }
+        historySnapshots = kept.reversed()
+    }
+
+    /// Snapshot untuk file aktif, terbaru di depan.
+    func snapshots(for url: URL) -> [FileSnapshot] {
+        historySnapshots.filter { $0.fileURL == url }.reversed()
+    }
+
+    /// Pulihkan isi file dari snapshot. Snapshot saat ini disimpan dulu
+    /// ("Sebelum pulihkan") supaya restore tidak menghilangkan apa pun.
+    /// Tab ditandai dirty, auto-save jalan seperti biasa.
+    func restoreSnapshot(_ snap: FileSnapshot) {
+        // Buka dulu tab file itu kalau belum terbuka.
+        if !openTabs.contains(where: { $0.file.url == snap.fileURL }) {
+            let item = FileItem(url: snap.fileURL, name: snap.fileName,
+                                isDirectory: false, children: nil)
+            guard !item.isImage else { return }
+            openFile(item)
+        }
+        guard var tab = openTabs.first(where: { $0.file.url == snap.fileURL }),
+              !tab.isImage else { return }
+        activeTabID = tab.id
+        // Snapshot kondisi saat ini dulu (kalau isinya beda).
+        if tab.content != snap.content {
+            snapshotActiveTab(source: "Sebelum pulihkan")
+            tab.content = snap.content
+            tab.isDirty = true
+            activeTab = tab
+            scheduleAutoSave(for: tab.id)
+        }
+    }
+
+    // MARK: - Git branch (v1.4)
+
+    /// Baca cabang dari .git/HEAD di root aktif: "ref: refs/heads/<nama>"
+    /// → nama cabang; HEAD ada tapi bukan ref (detached) → "detached";
+    /// tidak ada .git → "main" (tampilan lama). Dipanggil dari refresh().
+    func refreshGitBranch() {
+        let headURL = rootURL.appendingPathComponent(".git/HEAD")
+        guard let raw = try? String(contentsOf: headURL, encoding: .utf8) else {
+            gitBranch = "main"
+            return
+        }
+        let head = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if head.hasPrefix("ref: refs/heads/") {
+            let name = String(head.dropFirst("ref: refs/heads/".count))
+            gitBranch = name.isEmpty ? "main" : name
+        } else if !head.isEmpty {
+            gitBranch = "detached"
+        } else {
+            gitBranch = "main"
+        }
     }
 
     /// Auto-save (v0.3): jadwalkan save 1 detik setelah ketikan terakhir.

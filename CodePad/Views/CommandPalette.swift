@@ -215,6 +215,38 @@ struct CommandPalette: View {
                     isPresented = false
                 }
             ),
+            PaletteCommand(
+                id: "format", title: "Format Document (Cmd+Shift+F)",
+                icon: "paintbrush", keywords: "format document rapikan kode",
+                action: {
+                    NotificationCenter.default.post(name: .formatDocument, object: nil)
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "mdpreview", title: "Toggle Markdown Preview",
+                icon: "eye", keywords: "markdown preview md render",
+                action: {
+                    NotificationCenter.default.post(name: .toggleMarkdownPreview, object: nil)
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "history", title: "Lihat Riwayat File — pulihkan sebelum perubahan AI",
+                icon: "clock.arrow.circlepath", keywords: "riwayat history undo pulihkan snapshot",
+                action: {
+                    NotificationCenter.default.post(name: .showFileHistory, object: nil)
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "zen", title: "Toggle Zen Mode — editor fullscreen",
+                icon: "arrow.up.left.and.arrow.down.right", keywords: "zen fokus fullscreen sembunyikan panel",
+                action: {
+                    NotificationCenter.default.post(name: .toggleZenMode, object: nil)
+                    isPresented = false
+                }
+            ),
         ]
     }
 

@@ -96,6 +96,27 @@
     }
     monaco.editor.setTheme(themeId);
   };
+  // Format Document (v1.4): jalankan formatter bawaan Monaco untuk
+  // bahasa aktif. Hasil dilaporkan lewat postMessage "formatResult":
+  // ok / no-formatter (bahasa ini tidak punya formatter, mis. Swift) /
+  // error / not-ready. Swift TIDAK menimpa isi manual — hasil format
+  // mengalir lewat onDidChangeModelContent seperti ketikan biasa.
+  window.formatDocument = function () {
+    try {
+      if (!editor) { post('formatResult', { status: 'not-ready' }); return; }
+      var action = editor.getAction('editor.action.formatDocument');
+      if (!action || !action.isSupported()) { post('formatResult', { status: 'no-formatter' }); return; }
+      var r = action.run();
+      if (r && typeof r.then === 'function') {
+        r.then(function () { post('formatResult', { status: 'ok' }); },
+               function (e) { post('formatResult', { status: 'error', message: String(e && e.message || e) }); });
+      } else {
+        post('formatResult', { status: 'ok' });
+      }
+    } catch (e) {
+      post('formatResult', { status: 'error', message: String(e && e.message || e) });
+    }
+  };
 
   require.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs' } });
   require(['vs/editor/editor.main'], function () {
