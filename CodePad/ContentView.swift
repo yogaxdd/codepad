@@ -18,33 +18,51 @@ struct ContentView: View {
     @State private var showHistory = false
     @State private var showZen = false
 
-    /// Workbench utama (Activity Bar + Sidebar + Editor/Terminal +
-    /// panel kanan). Dipisah dari `body` supaya compiler tidak harus
-    /// type-check satu ekspresi raksasa (fix build v1.4).
+    /// Workbench utama — dipecah jadi 3 potong kecil (v1.4.2): memisah
+    /// `body` saja TIDAK cukup, HStack-nya sendiri masih gagal
+    /// type-check ("unable to type-check in reasonable time" di
+    /// ContentView.swift:55, run 47134254471). Tiap potong adalah satu
+    /// ekspresi kecil yang compiler bisa cerna.
     private var workbench: some View {
         HStack(spacing: 0) {
-            // Zen Mode (v1.4): sembunyikan Activity Bar + Sidebar.
+            leftChrome
+            editorColumn
+            rightPanels
+        }
+    }
+
+    /// Activity Bar + Sidebar (disembunyikan saat Zen Mode).
+    private var leftChrome: some View {
+        Group {
             if !showZen {
                 ActivityBar(selected: $activity, onAISelected: { showAIPanel.toggle() })
                 SidebarView(selected: $activity)
             }
-            VStack(spacing: 0) {
-                EditorView()
-                if showTerminal {
-                    Divider().background(Color(white: 0.15))
-                    TerminalPanel()
-                }
+        }
+    }
+
+    /// Editor + Terminal (panel bawah).
+    private var editorColumn: some View {
+        VStack(spacing: 0) {
+            EditorView()
+            if showTerminal {
+                Divider().background(Color(white: 0.15))
+                TerminalPanel()
             }
+        }
+    }
+
+    /// Panel kanan: AI Agent, Live Preview (v1.1), Markdown Preview (v1.4).
+    private var rightPanels: some View {
+        Group {
             if showAIPanel {
                 Divider().background(Color(white: 0.15))
                 AIAgentPanel()
             }
-            // v1.1: panel preview Live Server (kanan, ala VS Code).
             if showLivePreview {
                 Divider().background(Color(white: 0.15))
                 LivePreviewView()
             }
-            // v1.4: panel Markdown Preview (kanan, seperti Live Preview).
             if showMarkdownPreview {
                 Divider().background(Color(white: 0.15))
                 MarkdownPreviewView()
