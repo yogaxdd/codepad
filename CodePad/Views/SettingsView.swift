@@ -21,6 +21,9 @@ struct SettingsView: View {
                     Toggle("Auto-save", isOn: $fileStore.autoSaveEnabled)
                     Text("ON: file tersimpan otomatis 1 detik setelah berhenti mengetik. OFF: simpan manual lewat Cmd+S atau tap dot di tab.")
                         .font(.system(size: 12)).foregroundColor(.secondary)
+                    Toggle("Format saat simpan", isOn: $editorSettings.formatOnSave)
+                    Text("ON: tiap kali file disimpan (auto-save / Cmd+S), editor memformat dulu lalu menulis ~0,7 detik kemudian. Bahasa tanpa formatter (mis. Swift) tetap tersimpan normal. OFF: save seperti biasa, tanpa format.")
+                        .font(.system(size: 12)).foregroundColor(.secondary)
                     Toggle("Word Wrap", isOn: $editorSettings.wordWrap)
                     Toggle("Minimap", isOn: $editorSettings.showMinimap)
                     Picker("Ukuran font", selection: $editorSettings.fontSize) {
@@ -108,7 +111,7 @@ struct SettingsView: View {
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
                 Section(header: Text("Tentang")) {
-                    Text("CodePad v1.4.0 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v1.4: Markdown Preview (marked.js), Format Document (formatter bawaan Monaco), Outline (Swift/JS/Python/Markdown/HTML), Riwayat File (undo perubahan AI, di memori saja), Zen Mode, cabang git asli dari .git/HEAD. v1.3: Python lokal via Pyodide (WASM, butuh internet pertama kali) + Node-shim untuk JS lokal (setTimeout/process/Buffer; require tetap butuh Remote). v1.2: Terminal — panel bawah dengan mode Lokal (JS) dan Remote (Node/Python beneran lewat codepad-runner di VPS, folder codepad-runner/ di repo). v1.1: Live Server localhost:8080 + preview kanan auto-reload. Bukan port literal codebase VS Code: Git penuh dan Extension Marketplace VS Code belum ada.")
+                    Text("CodePad v1.5.0 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v1.5: Split Editor (kolom kanan, hanya tab yang berbeda dari kiri), Go to Line (sheet / Cmd+G), Format on Save (toggle di Editor), riwayat terminal tersimpan antar restart. v1.4: Markdown Preview (marked.js), Format Document (formatter bawaan Monaco), Outline (Swift/JS/Python/Markdown/HTML), Riwayat File (undo perubahan AI, di memori saja), Zen Mode, cabang git asli dari .git/HEAD. v1.3: Python lokal via Pyodide (WASM, butuh internet pertama kali) + Node-shim untuk JS lokal (setTimeout/process/Buffer; require tetap butuh Remote). v1.2: Terminal — panel bawah dengan mode Lokal (JS) dan Remote (Node/Python beneran lewat codepad-runner di VPS, folder codepad-runner/ di repo). v1.1: Live Server localhost:8080 + preview kanan auto-reload. Bukan port literal codebase VS Code: Git penuh dan Extension Marketplace VS Code belum ada.")
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
             }

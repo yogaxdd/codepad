@@ -40,6 +40,9 @@ final class FileStore: ObservableObject {
     }
     private static let autoSaveKey = "codepad.autoSave"
     private var autoSaveWorkItem: DispatchWorkItem?
+    /// Format on Save (v1.5): jadwal tulis yang ditunda ~0,7 detik
+    /// supaya format sempat jalan dulu. Dibatalkan kalau save baru datang.
+    private var formatSaveWorkItem: DispatchWorkItem?
     /// Root aktif — bisa Documents (sandbox) atau folder eksternal.
     @Published var rootURL: URL
     /// Nama folder aktif, ditampilkan di header Explorer.
@@ -409,10 +412,32 @@ final class FileStore: ObservableObject {
     }
 
     /// Simpan satu tab (dipakai Cmd+S, tap dot dirty, auto-save, close tab).
-    func saveTab(_ tab: EditorTab) {
+    /// Format on Save (v1.5): kalau toggle ON dan tab ini adalah tab AKTIF
+    /// (satu-satunya yang punya Monaco untuk diformat), tulis ditunda
+    /// ~0,7 detik dan EditorView diminta format dulu (notifikasi
+    /// .formatBeforeSave). Hasil format mengalir lewat contentChanged →
+    /// tab ter-update → save tertunda menulis isi yang sudah diformat.
+    /// Kalau bahasa tidak punya formatter, format mengembalikan
+    /// "no-formatter" dan save tetap jalan normal — tidak pernah diblokir.
+    /// allowFormatDelay = false untuk closeTab: tab ditutup SEKARANG, jadi
+    /// tulis tertunda akan kehilangan tab-nya (saveTabByID tidak menemukan
+    /// id) dan ketikan hilang — close selalu menulis langsung.
+    func saveTab(_ tab: EditorTab, allowFormatDelay: Bool = true) {
         // v0.3.1: tab gambar tidak pernah disimpan sebagai teks — content-nya
         // kosong, menimpanya akan menghapus file gambar.
         guard !tab.isImage else { return }
+        guard openTabs.contains(where: { $0.id == tab.id }) else { return }
+        if allowFormatDelay && EditorSettings.shared.formatOnSave && tab.id == activeTabID {
+            NotificationCenter.default.post(name: .formatBeforeSave, object: nil)
+            formatSaveWorkItem?.cancel()
+            // PENTING: tulis tertunda memanggil writeTabNow (tulis langsung),
+            // BUKAN saveTabByID → saveTab — itu akan masuk jalur tunda lagi
+            // dan save tidak pernah terjadi (loop format tiap 0,7 detik).
+            let item = DispatchWorkItem { [weak self] in self?.writeTabNow(tab.id) }
+            formatSaveWorkItem = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: item)
+            return
+        }
         guard var current = openTabs.first(where: { $0.id == tab.id }) else { return }
         // Menulis langsung ke file asli di folder yang dibuka
         // (Documents atau folder eksternal) — bukan copy. writeTabContent
@@ -541,6 +566,19 @@ final class FileStore: ObservableObject {
         saveTab(tab)
     }
 
+    /// Tulis tab ke disk TANPA jalur Format on Save (dipakai tulis
+    /// tertunda v1.5 — lihat saveTab). Menulis isi tab saat ini.
+    private func writeTabNow(_ id: UUID) {
+        guard var tab = openTabs.first(where: { $0.id == id }),
+              tab.isDirty, !tab.isImage else { return }
+        if writeTabContent(tab) {
+            tab.isDirty = false
+            if let idx = openTabs.firstIndex(where: { $0.id == id }) {
+                openTabs[idx] = tab
+            }
+        }
+    }
+
     func updateActiveTabContent(_ text: String) {
         guard var tab = activeTab, !tab.isImage else { return }
         if tab.content != text {
@@ -549,6 +587,20 @@ final class FileStore: ObservableObject {
             activeTab = tab
             scheduleAutoSave(for: tab.id)
         }
+    }
+
+    /// Update isi tab NON-AKTIF berdasarkan id (v1.5, Split Editor:
+    /// kolom kanan mengetik di tab yang bukan tab aktif). Sama seperti
+    /// updateActiveTabContent, tapi tidak menyentuh activeTabID.
+    func updateTabContent(id: UUID, text: String) {
+        guard var tab = openTabs.first(where: { $0.id == id }), !tab.isImage else { return }
+        guard tab.content != text else { return }
+        tab.content = text
+        tab.isDirty = true
+        if let idx = openTabs.firstIndex(where: { $0.id == id }) {
+            openTabs[idx] = tab
+        }
+        scheduleAutoSave(for: id)
     }
 
     /// Buka file lalu lompat ke baris tertentu (dipakai Code Search v0.3).
@@ -579,7 +631,9 @@ final class FileStore: ObservableObject {
     func closeTab(_ tab: EditorTab) {
         // Jangan buang ketikan: simpan dulu (best-effort) sebelum menutup.
         // Kalau auto-save sudah jalan, tab biasanya sudah bersih di sini.
-        if tab.isDirty { saveTab(tab) }
+        // v1.5: tulis LANGSUNG (allowFormatDelay: false) — tulis tertunda
+        // akan kehilangan tab-nya karena tab dihapus di bawah ini.
+        if tab.isDirty { saveTab(tab, allowFormatDelay: false) }
         autoSaveWorkItem?.cancel()
         openTabs.removeAll { $0.id == tab.id }
         if activeTabID == tab.id { activeTabID = openTabs.last?.id }

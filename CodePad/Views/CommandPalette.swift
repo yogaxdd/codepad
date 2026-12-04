@@ -113,9 +113,22 @@ struct CommandPalette: View {
                 }
             ),
             PaletteCommand(
-                id: "goto", title: "Go to Line…",
+                id: "goto", title: "Go to Line… (Cmd+G)",
                 icon: "arrow.down.to.line", keywords: "goto line baris",
-                action: { [self] in query = ":"; queryFocused = true }
+                action: {
+                    // v1.5: buka sheet Go to Line (bukan mode ":N" lagi —
+                    // mode ":N" di palette tetap jalan sebagai alternatif).
+                    NotificationCenter.default.post(name: .showGoToLine, object: nil)
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "split", title: "Split Editor Right — dua file berdampingan",
+                icon: "sidebar.squares.right", keywords: "split editor kanan dua file kolom",
+                action: {
+                    NotificationCenter.default.post(name: .toggleSplitEditor, object: nil)
+                    isPresented = false
+                }
             ),
             PaletteCommand(
                 id: "wordwrap", title: "Toggle Word Wrap — \(wordWrapOn ? "ON" : "OFF")",

@@ -29,6 +29,11 @@ struct EditorView: View {
     @State private var formatMessage: String?
     @State private var formatMessageIsError = false
 
+    // --- Go to Line (v1.5): sheet + token ke MonacoWebView. ---
+    @State private var showGoToLine = false
+    @State private var goToLineToken = 0
+    @State private var goToLineValue = 1
+
     var body: some View {
         VStack(spacing: 0) {
             // --- Breadcrumbs (A3): root > subfolder > ... > file ---
@@ -76,9 +81,10 @@ struct EditorView: View {
                 }
                 // Tombol Go Live (v1.1): hanya saat tab aktif file HTML.
                 // Tap pertama = start server + buka preview; tap lagi
-                // saat server jalan = stop server. Split editor (A4)
-                // sengaja TIDAK ada: dua WKWebView untuk tab yang sama
-                // berisiko saling menimpa konten (lihat laporan v1.0).
+                // saat server jalan = stop server. (Split editor v1.5 ada
+                // di bawah — kolom kanan HANYA tab yang berbeda dari kiri,
+                // jadi jebakan v1.0 dua WKWebView untuk tab yang sama
+                // tidak terjadi.)
                 if let tab = fileStore.activeTab, !tab.isImage,
                    tab.file.fileExtension == "html" || tab.file.fileExtension == "htm" {
                     Button {
@@ -141,6 +147,21 @@ struct EditorView: View {
                     .buttonStyle(.plain)
                     .help("Riwayat file — pulihkan isi sebelum perubahan AI")
                 }
+                // Tombol Split Editor (v1.5): buka/tutup kolom kanan.
+                // Kolom kanan hanya menampilkan tab yang BERBEDA dari
+                // tab aktif kiri (aturan di SplitEditorView).
+                if fileStore.activeTab != nil {
+                    Button {
+                        NotificationCenter.default.post(name: .toggleSplitEditor, object: nil)
+                    } label: {
+                        Image(systemName: "sidebar.squares.right")
+                            .font(.system(size: 12))
+                            .foregroundColor(Color(white: 0.6))
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Split Editor Right — dua file berdampingan")
+                }
                 // Pesan hasil Format (v1.4): tampil 2 detik, lalu hilang.
                 if let msg = formatMessage {
                     Text(msg)
@@ -196,7 +217,10 @@ struct EditorView: View {
                         onRevealConsumed: { fileStore.pendingJumpLine = nil },
                         formatToken: formatToken,
                         onFormatConsumed: { formatToken = 0 },
-                        onFormatResult: { status, message in handleFormatResult(status: status, message: message) }
+                        onFormatResult: { status, message in handleFormatResult(status: status, message: message) },
+                        goToLineToken: goToLineToken,
+                        goToLineValue: goToLineValue,
+                        onGoToLineConsumed: { goToLineToken = 0 }
                     )
                     // v0.3.1: satu WKWebView per tab. Sebelumnya satu web view
                     // dipakai ulang untuk semua tab; saat ganti tab, konten
@@ -228,8 +252,25 @@ struct EditorView: View {
         .onReceive(NotificationCenter.default.publisher(for: .formatDocument)) { _ in
             requestFormat()
         }
+        // Go to Line (v1.5): sheet + Format on Save (v1.5): FileStore
+        // meminta format sebelum tulis tertunda (~0,7 detik).
+        .onReceive(NotificationCenter.default.publisher(for: .showGoToLine)) { _ in
+            guard let tab = fileStore.activeTab, !tab.isImage else { return }
+            showGoToLine = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .formatBeforeSave)) { _ in
+            requestFormat()
+        }
         .onChange(of: findQuery) { _, _ in currentMatchIndex = 0 }
         .onChange(of: fileStore.activeTabID) { _, _ in currentMatchIndex = 0 }
+        .sheet(isPresented: $showGoToLine) {
+            if let tab = fileStore.activeTab, !tab.isImage {
+                GoToLineView(lineCount: max(1, tab.content.components(separatedBy: "\n").count)) { line in
+                    goToLineValue = line
+                    goToLineToken += 1
+                }
+            }
+        }
     }
 
     // MARK: - Breadcrumbs (A3)
@@ -462,6 +503,9 @@ extension Notification.Name {
     /// Format Document (v1.4): EditorView menaikkan formatToken.
     /// Dipakai tombol Format, Command Palette, dan menu Edit Cmd+Shift+F.
     static let formatDocument = Notification.Name("CodePad.formatDocument")
+    /// Format on Save (v1.5): FileStore meminta EditorView memformat
+    /// tab aktif sebelum tulis tertunda. Dipakai saveTab (toggle ON).
+    static let formatBeforeSave = Notification.Name("CodePad.formatBeforeSave")
 }
 
 private struct EditorTabView: View {

@@ -17,6 +17,14 @@ struct ContentView: View {
     @State private var showMarkdownPreview = false
     @State private var showHistory = false
     @State private var showZen = false
+    // v1.5: Split Editor — kolom kanan + tab yang ditampilkannya
+    // (selalu tab yang BERBEDA dari tab aktif kiri).
+    @State private var showSplit = false
+    @State private var splitTabID: UUID?
+    // v1.5: sheet "Open File…" dari tombol "Buka File" di state kosong
+    // split — sheet-nya di sini (bukan SidebarView) supaya tetap jalan
+    // saat Zen Mode menyembunyikan Sidebar.
+    @State private var showSingleFilePicker = false
 
     /// Workbench utama — dipecah jadi 3 potong kecil (v1.4.2): memisah
     /// `body` saja TIDAK cukup, HStack-nya sendiri masih gagal
@@ -44,10 +52,26 @@ struct ContentView: View {
     /// Editor + Terminal (panel bawah).
     private var editorColumn: some View {
         VStack(spacing: 0) {
-            EditorView()
+            splitArea
             if showTerminal {
                 Divider().background(Color(white: 0.15))
                 TerminalPanel()
+            }
+        }
+    }
+
+    /// Editor kiri + kolom split kanan (v1.5). Dipisah jadi computed
+    /// property sendiri supaya tiap potong tetap kecil — pelajaran
+    /// type-check timeout v1.4: jangan gabung jadi satu ekspresi besar.
+    private var splitArea: some View {
+        HStack(spacing: 0) {
+            EditorView()
+            if showSplit {
+                Divider().background(Color(white: 0.15))
+                SplitEditorView(splitTabID: $splitTabID) {
+                    showSplit = false
+                    splitTabID = nil
+                }
             }
         }
     }
@@ -122,6 +146,9 @@ struct ContentView: View {
         .overlay { paletteOverlay }
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $showHistory) { HistoryView() }
+        .sheet(isPresented: $showSingleFilePicker) {
+            SingleFilePicker().environmentObject(fileStore)
+        }
         .modifier(NotificationsModifier(
             showMarkdownPreview: $showMarkdownPreview,
             showHistory: $showHistory,
@@ -131,6 +158,9 @@ struct ContentView: View {
             showTerminal: $showTerminal,
             showAIPanel: $showAIPanel,
             showLivePreview: $showLivePreview,
+            showSplit: $showSplit,
+            splitTabID: $splitTabID,
+            showSingleFilePicker: $showSingleFilePicker,
             onGoLive: { goLive() },
             onStopLiveServer: { liveServer.stop() }
         ))
@@ -184,6 +214,9 @@ private struct NotificationsModifier: ViewModifier {
     @Binding var showTerminal: Bool
     @Binding var showAIPanel: Bool
     @Binding var showLivePreview: Bool
+    @Binding var showSplit: Bool
+    @Binding var splitTabID: UUID?
+    @Binding var showSingleFilePicker: Bool
     var onGoLive: () -> Void
     var onStopLiveServer: () -> Void
 
@@ -206,6 +239,21 @@ private struct NotificationsModifier: ViewModifier {
             }
             .onReceive(NotificationCenter.default.publisher(for: .toggleTerminal)) { _ in
                 showTerminal.toggle()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .toggleSplitEditor)) { _ in
+                // Split Editor (v1.5): tutup → bersihkan; buka → kanan =
+                // tab terbuka pertama yang BUKAN tab aktif (kalau cuma
+                // ada 1 tab, nil → state kosong "Buka File").
+                if showSplit {
+                    showSplit = false
+                    splitTabID = nil
+                } else {
+                    showSplit = true
+                    splitTabID = fileStore.openTabs.first(where: { $0.id != fileStore.activeTabID })?.id
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .openSingleFilePicker)) { _ in
+                showSingleFilePicker = true
             }
         return step1
             .onReceive(NotificationCenter.default.publisher(for: .runActiveFile)) { _ in

@@ -23,6 +23,12 @@ struct MonacoWebView: UIViewRepresentable {
     /// Hasil format dari JS: status ("ok" / "no-formatter" / "error" /
     /// "not-ready") + pesan error kalau ada.
     var onFormatResult: (String, String?) -> Void = { _, _ in }
+    /// Go to Line (v1.5): token naik tiap kali user minta lompat ke
+    /// baris `goToLineValue` (sheet Go to Line / Cmd+G). Pola token yang
+    /// sama seperti formatToken — dikonsumsi sekali, guard `!= 0`.
+    var goToLineToken: Int = 0
+    var goToLineValue: Int = 1
+    var onGoToLineConsumed: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
@@ -68,6 +74,13 @@ struct MonacoWebView: UIViewRepresentable {
             context.coordinator.formatDocument(webView: webView)
             DispatchQueue.main.async { onFormatConsumed() }
         }
+        // Go to Line (v1.5): token naik = lompat sekali ke goToLineValue.
+        // Guard yang sama seperti formatToken (token 0 = tidak ada request).
+        if goToLineToken != 0 && goToLineToken != context.coordinator.lastGoToLineToken {
+            context.coordinator.lastGoToLineToken = goToLineToken
+            context.coordinator.goToLine(webView: webView, line: goToLineValue)
+            DispatchQueue.main.async { onGoToLineConsumed() }
+        }
     }
 
     final class Coordinator: NSObject, WKScriptMessageHandler {
@@ -86,6 +99,8 @@ struct MonacoWebView: UIViewRepresentable {
         private var lastRevealedLine: Int?
         /// Format Document (v1.4): token terakhir yang sudah dijalankan.
         var lastFormatToken: Int = 0
+        /// Go to Line (v1.5): token terakhir yang sudah dijalankan.
+        var lastGoToLineToken: Int = 0
         /// Snapshot opsi editor terakhir yang dikirim ke JS; nil = belum
         /// pernah dikirim (paksa kirim pertama kali setelah ready).
         private var lastOptions: EditorOptions?
@@ -168,6 +183,13 @@ struct MonacoWebView: UIViewRepresentable {
         /// lewat contentChanged seperti ketikan biasa, jangan ditimpa.
         func formatDocument(webView: WKWebView) {
             webView.evaluateJavaScript("window.formatDocument();", completionHandler: nil)
+        }
+
+        /// Go to Line (v1.5): panggil window.goToLine(n) di monaco.html
+        /// (clamp 1..lineCount + focus ada di sisi JS). Kursor baru
+        /// mengalir balik lewat postMessage "cursor" seperti biasa.
+        func goToLine(webView: WKWebView, line: Int) {
+            webView.evaluateJavaScript("window.goToLine(\(line));", completionHandler: nil)
         }
 
         /// Called by AIAgentPanel "Apply ke editor" — inserts text at cursor.

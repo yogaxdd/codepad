@@ -21,11 +21,16 @@ struct CodePadApp: App {
                     .keyboardShortcut("s", modifiers: .command)
             }
             // v1.4: Format Document (Cmd+Shift+F) — formatter bawaan Monaco.
+            // v1.5: Go to Line… (Cmd+G) — sheet lompat ke baris.
             CommandMenu("Edit") {
                 Button("Format Document") {
                     NotificationCenter.default.post(name: .formatDocument, object: nil)
                 }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
+                Button("Go to Line…") {
+                    NotificationCenter.default.post(name: .showGoToLine, object: nil)
+                }
+                .keyboardShortcut("g", modifiers: .command)
             }
             // v1.1: Go Live — jalankan Live Server untuk file HTML aktif.
             // v1.2: Run File Aktif (.js/.py) + Terminal.

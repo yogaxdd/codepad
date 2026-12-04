@@ -78,6 +78,16 @@
     editor.setPosition({ lineNumber: line, column: 1 });
     editor.focus();
   };
+  // Go to Line (v1.5): sama seperti revealLine, tapi nomor baris di-clamp
+  // ke 1..jumlah baris file — ketik 9999 di file 100 baris = lompat ke 100.
+  window.goToLine = function (line) {
+    if (!editor) return;
+    var maxLine = editor.getModel().getLineCount();
+    line = Math.min(Math.max(1, line | 0), maxLine);
+    editor.revealLineInCenter(line);
+    editor.setPosition({ lineNumber: line, column: 1 });
+    editor.focus();
+  };
   // Editor settings (v1.0): dipanggil Swift setiap kali EditorSettings
   // berubah. Kalau editor belum siap, simpan dan terapkan saat ready.
   window.setEditorOptions = function (opts) {

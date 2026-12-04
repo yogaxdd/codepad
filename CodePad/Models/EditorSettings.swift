@@ -38,6 +38,12 @@ final class EditorSettings: ObservableObject {
             UserDefaults.standard.set(themeId, forKey: "codepad.editor.theme")
         }
     }
+    /// Format on Save (v1.5): kalau ON, FileStore.saveTab menunda tulis
+    /// ~0,7 detik dan meminta EditorView memformat dulu (notifikasi
+    /// .formatBeforeSave). Default OFF — alur save lama tidak berubah.
+    @Published var formatOnSave: Bool {
+        didSet { UserDefaults.standard.set(formatOnSave, forKey: "codepad.editor.formatOnSave") }
+    }
 
     private init() {
         let defaults = UserDefaults.standard
@@ -52,5 +58,7 @@ final class EditorSettings: ObservableObject {
             ? 14 : min(Self.maxFontSize, max(Self.minFontSize, storedSize))
         let storedTheme = defaults.string(forKey: "codepad.editor.theme") ?? Self.defaultTheme
         self.themeId = Self.supportedThemes.contains(storedTheme) ? storedTheme : Self.defaultTheme
+        self.formatOnSave = defaults.object(forKey: "codepad.editor.formatOnSave") == nil
+            ? false : defaults.bool(forKey: "codepad.editor.formatOnSave")
     }
 }
