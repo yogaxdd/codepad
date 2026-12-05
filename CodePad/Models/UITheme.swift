@@ -12,15 +12,15 @@ import SwiftUI
 /// (vs-dark), supaya tidak ada teks putih di atas latar terang.
 /// Dicatat jujur di README.
 struct UIPalette {
-    let editorBg: Int
-    let sidebarBg: Int
-    let activityBg: Int
-    let statusBg: Int
-    let panelBg: Int
-    let tabBg: Int
-    let tabActiveBg: Int
-    let inputBg: Int
-    let accent: Int
+    let editorBg: UInt
+    let sidebarBg: UInt
+    let activityBg: UInt
+    let statusBg: UInt
+    let panelBg: UInt
+    let tabBg: UInt
+    let tabActiveBg: UInt
+    let inputBg: UInt
+    let accent: UInt
 
     var editorBackground: Color { Color(hex: editorBg) }
     var sidebarBackground: Color { Color(hex: sidebarBg) }

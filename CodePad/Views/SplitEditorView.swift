@@ -182,6 +182,7 @@ struct SplitEditorView: View {
 /// Satu chip tab di tab bar mini kolom kanan. Tab yang sedang aktif di
 /// kolom KIRI ditampilkan redup + tidak bisa dipilih (tap = pesan).
 private struct SplitTabChip: View {
+    @ObservedObject private var editorSettings = EditorSettings.shared
     let tab: EditorTab
     let isSplit: Bool
     let isLeftActive: Bool

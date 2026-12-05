@@ -690,6 +690,7 @@ private struct EditorTabView: View {
 /// diedit, dan tidak pernah disimpan ulang (jadi file asli aman).
 private struct ImagePreviewView: View {
     let tab: EditorTab
+    @ObservedObject private var editorSettings = EditorSettings.shared
     @State private var uiImage: UIImage?
     @State private var loadError: String?
 
