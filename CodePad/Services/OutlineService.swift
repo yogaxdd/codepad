@@ -22,6 +22,13 @@ struct OutlineSymbol: Identifiable, Hashable {
 /// komentar blok /* … */ tidak dilacak, jadi simbol di dalamnya bisa
 /// ikut muncul. Dicatat di README.
 enum OutlineService {
+    /// Ekstensi yang didukung (v1.6: dipindah ke sini dari OutlineView
+    /// supaya Go to Symbol memakai daftar yang sama — satu sumber).
+    static let supportedExtensions: Set<String> = [
+        "swift", "js", "ts", "jsx", "tsx", "py",
+        "md", "markdown", "html", "htm",
+    ]
+
     /// Maksimal baris yang di-parse (file raksasa tetap cepat).
     static let maxLines = 5000
     /// Maksimal simbol yang dikembalikan.

@@ -381,7 +381,12 @@ private struct SearchPanelView: View {
                     ForEach(results) { group in
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(spacing: 6) {
-                                Image(systemName: "doc.text").font(.system(size: 11)).foregroundColor(.blue)
+                                // v1.6: ikon + warna per tipe file (dari
+                                // nama file — SearchService hanya membawa
+                                // nama, bukan FileItem).
+                                Image(systemName: FileIcon.symbolName(forFileName: group.fileName))
+                                    .font(.system(size: 11))
+                                    .foregroundColor(FileIcon.color(forFileName: group.fileName))
                                 Text(group.fileName)
                                     .font(.system(size: 12, weight: .semibold)).foregroundColor(.white)
                                 Text("\(group.matches.count)")
@@ -551,7 +556,8 @@ private struct ExplorerRow: View {
                           ? (expanded.contains(item.id) ? "chevron.down" : "chevron.right")
                           : item.iconName)
                         .font(.system(size: 12))
-                        .foregroundColor(item.isDirectory ? Color(white: 0.7) : .blue)
+                        // v1.6: warna ikon per tipe file (folder tetap abu).
+                        .foregroundColor(item.isDirectory ? Color(white: 0.7) : item.iconColor)
                         .frame(width: 16)
                     Text(item.name)
                         .font(.system(size: 13))

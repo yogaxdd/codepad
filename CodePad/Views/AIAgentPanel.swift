@@ -622,7 +622,8 @@ private struct FileMentionPicker: View {
                             Button { onPick(entry.item) } label: {
                                 HStack(spacing: 10) {
                                     Image(systemName: entry.item.iconName)
-                                        .foregroundColor(.blue)
+                                        // v1.6: warna ikon per tipe file.
+                                        .foregroundColor(entry.item.iconColor)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(entry.item.name)
                                             .font(.system(size: 14))

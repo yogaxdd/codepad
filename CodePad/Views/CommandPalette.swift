@@ -123,6 +123,25 @@ struct CommandPalette: View {
                 }
             ),
             PaletteCommand(
+                id: "gotosymbol", title: "Go to Symbol… (Ctrl+Shift+O)",
+                icon: "list.bullet", keywords: "symbol simbol outline fungsi class def heading",
+                action: {
+                    // v1.6: sheet daftar simbol file aktif (OutlineService).
+                    NotificationCenter.default.post(name: .showGoToSymbol, object: nil)
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "closetab", title: "Close Tab (Cmd+W)",
+                icon: "xmark", keywords: "close tutup tab",
+                action: { [self] in
+                    // v1.6: tutup tab aktif (dirty disimpan dulu, sama
+                    // seperti tombol X); tab terakhir → Welcome page.
+                    fileStore.closeActiveTab()
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
                 id: "split", title: "Split Editor Right — dua file berdampingan",
                 icon: "sidebar.squares.right", keywords: "split editor kanan dua file kolom",
                 action: {
@@ -276,18 +295,9 @@ struct CommandPalette: View {
     // MARK: - Actions
 
     private func createUntitledFile() {
-        var name = "Untitled.swift"
-        var n = 0
-        while FileManager.default.fileExists(atPath: fileStore.rootURL.appendingPathComponent(name).path) {
-            n += 1
-            name = "Untitled-\(n).swift"
-        }
-        // createFile writes the empty file and refreshes rootItems.
-        guard fileStore.createFile(named: name) else { isPresented = false; return }
-        let url = fileStore.rootURL.appendingPathComponent(name)
-        if let item = allFiles.first(where: { $0.url == url }) {
-            fileStore.openFile(item)
-        }
+        // v1.6: logika pindah ke FileStore.createUntitledFile (dipakai
+        // juga tombol "New File" di Welcome page) — satu sumber.
+        _ = fileStore.createUntitledFile()
         isPresented = false
     }
 
@@ -354,7 +364,8 @@ struct CommandPalette: View {
                                 isPresented = false
                             } label: {
                                 HStack(spacing: 8) {
-                                    Image(systemName: file.iconName).font(.system(size: 12)).foregroundColor(.blue)
+                                    // v1.6: warna ikon per tipe file.
+                                    Image(systemName: file.iconName).font(.system(size: 12)).foregroundColor(file.iconColor)
                                     Text(file.name).font(.system(size: 13)).foregroundColor(.white)
                                     Spacer()
                                     Text(file.url.deletingLastPathComponent().lastPathComponent)

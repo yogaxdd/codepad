@@ -19,9 +19,20 @@ struct CodePadApp: App {
             CommandMenu("File") {
                 Button("Save") { fileStore.saveActiveTabCommand() }
                     .keyboardShortcut("s", modifiers: .command)
+                // v1.6: Close Tab (Cmd+W) — bug LuminaCode ("udah ku
+                // close semua kok masih kebuka kode"): tab aktif ditutup,
+                // tab terakhir → editor bersih + Welcome page. Tab dirty
+                // disimpan dulu (sama seperti tombol X, tanpa dialog).
+                // Catatan: Cmd+W di iPadOS bisa direbut sistem untuk
+                // menutup window di beberapa versi — kalau Cmd+W tidak
+                // bereaksi, pakai Command Palette "Close Tab" (jalan
+                // tanpa keyboard shortcut).
+                Button("Close Tab") { fileStore.closeActiveTab() }
+                    .keyboardShortcut("w", modifiers: .command)
             }
             // v1.4: Format Document (Cmd+Shift+F) — formatter bawaan Monaco.
             // v1.5: Go to Line… (Cmd+G) — sheet lompat ke baris.
+            // v1.6: Go to Symbol… (Ctrl+Shift+O) — palette simbol file aktif.
             CommandMenu("Edit") {
                 Button("Format Document") {
                     NotificationCenter.default.post(name: .formatDocument, object: nil)
@@ -31,6 +42,10 @@ struct CodePadApp: App {
                     NotificationCenter.default.post(name: .showGoToLine, object: nil)
                 }
                 .keyboardShortcut("g", modifiers: .command)
+                Button("Go to Symbol…") {
+                    NotificationCenter.default.post(name: .showGoToSymbol, object: nil)
+                }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
             }
             // v1.1: Go Live — jalankan Live Server untuk file HTML aktif.
             // v1.2: Run File Aktif (.js/.py) + Terminal.

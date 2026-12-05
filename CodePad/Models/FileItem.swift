@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// One node in the Explorer tree. Mirrors VS Code's file tree, backed by
 /// the app's sandboxed Documents directory (FileManager, no server needed).
@@ -18,29 +19,18 @@ struct FileItem: Identifiable, Hashable {
     ]
     var isImage: Bool { !isDirectory && Self.imageExtensions.contains(fileExtension) }
 
-    /// SF Symbol used in the Explorer, VS Code-style.
+    /// SF Symbol untuk file ini (v1.6: didelegasikan ke FileIcon —
+    /// mapping lengkap 20+ ekstensi + nama khusus ada di sana).
     var iconName: String {
         if isDirectory { return "folder.fill" }
-        switch fileExtension {
-        case "swift": return "swift"
-        case "js", "ts", "jsx", "tsx": return "curlybraces"
-        case "md", "markdown": return "doc.text"
-        case "json": return "curlybraces.square"
-        case "html", "htm": return "chevron.left.forwardslash.chevron.right"
-        case "css": return "paintbrush"
-        case "py": return "terminal"
-        case "png", "jpg", "jpeg", "gif", "webp": return "photo"
-        default: return "doc"
-        }
+        return FileIcon.symbolName(forFileName: name)
     }
 
-    var iconColorName: String {
-        switch fileExtension {
-        case "swift": return "orange"
-        case "js", "ts": return "yellow"
-        case "md": return "blue"
-        case "json": return "yellow"
-        default: return "gray"
-        }
+    /// Warna ikon per tipe file (v1.6) — Swift oranye, JS kuning,
+    /// Python biru, HTML oranye-merah, CSS biru, JSON kuning,
+    /// Markdown abu-putih, sisanya di FileIcon.
+    var iconColor: Color {
+        if isDirectory { return .yellow }
+        return FileIcon.color(forFileName: name)
     }
 }

@@ -636,10 +636,47 @@ final class FileStore: ObservableObject {
         if tab.isDirty { saveTab(tab, allowFormatDelay: false) }
         autoSaveWorkItem?.cancel()
         openTabs.removeAll { $0.id == tab.id }
+        // v1.6 (bug LuminaCode — "udah ku close semua kok masih kebuka
+        // kode"): saat tab TERAKHIR ditutup, activeTabID HARUS nil, bukan
+        // menunjuk tab yang sudah tidak ada. openTabs.last?.id sudah
+        // nil kalau list kosong — EditorView/Outline/StatusBar semuanya
+        // membaca activeTab, jadi editor bersih + Welcome page tampil.
+        // Sudah diverifikasi dengan membaca alur ini: tidak ada tempat
+        // lain yang menyimpan tab aktif (MonacoWebView di-key .id(tab.id)
+        // dan ikut terhapus saat activeTab nil).
         if activeTabID == tab.id { activeTabID = openTabs.last?.id }
         // B6: lepas akses security-scoped file single yang tab-nya ditutup.
         releaseSingleFileAccess(for: tab.file.url)
         persistOpenTabs()
+    }
+
+    /// Tutup tab AKTIF (v1.6, Cmd+W / Command Palette "Close Tab").
+    /// Perilaku dirty SAMA seperti tombol X di tab: tab disimpan dulu
+    /// (best-effort, tanpa dialog) — tidak ada ketikan yang dibuang
+    /// diam-diam, baik auto-save ON maupun OFF. Kalau tidak ada tab
+    /// aktif, tidak ngapa-ngapain.
+    func closeActiveTab() {
+        guard let tab = activeTab else { return }
+        closeTab(tab)
+    }
+
+    /// Buat file baru "Untitled.swift" (naik ke Untitled-1.swift dst
+    /// kalau sudah ada) di folder aktif, lalu buka di tab baru (v1.6 —
+    /// dipakai tombol "New File" di Welcome page; logika yang sama
+    /// sebelumnya hidup di CommandPalette.createUntitledFile).
+    @discardableResult
+    func createUntitledFile() -> Bool {
+        var name = "Untitled.swift"
+        var n = 0
+        while FileManager.default.fileExists(atPath: rootURL.appendingPathComponent(name).path) {
+            n += 1
+            name = "Untitled-\(n).swift"
+        }
+        guard createFile(named: name) else { return false }
+        let url = rootURL.appendingPathComponent(name)
+        guard let item = rootItems.first(where: { $0.url == url }) else { return false }
+        openFile(item)
+        return true
     }
 
     // MARK: - Create / delete

@@ -188,7 +188,8 @@ private struct SplitTabChip: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: tab.file.iconName).font(.system(size: 11)).foregroundColor(.blue)
+            // v1.6: warna ikon per tipe file.
+            Image(systemName: tab.file.iconName).font(.system(size: 11)).foregroundColor(tab.file.iconColor)
             Text(tab.title).font(.system(size: 12)).foregroundColor(.white).lineLimit(1)
             if tab.isDirty {
                 Circle().fill(Color.white).frame(width: 8, height: 8)

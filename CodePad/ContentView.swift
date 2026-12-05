@@ -165,11 +165,15 @@ struct ContentView: View {
             onStopLiveServer: { liveServer.stop() }
         ))
 
-        .onAppear {
-            // First launch: open the sample README so the editor is not empty.
-            if fileStore.openTabs.isEmpty,
-               let readme = fileStore.rootItems.first(where: { $0.name == "README.md" }) {
-                fileStore.openFile(readme)
+        // v1.6: TIDAK lagi auto-buka README saat first launch —
+        // Welcome page (EditorView) yang tampil kalau tidak ada tab.
+        // README tetap bisa dibuka dari Explorer.
+        // v1.6: saat tab TERAKHIR ditutup, tutup juga kolom split
+        // (supaya Welcome page dapat lebar penuh, bukan split kosong).
+        .onChange(of: fileStore.openTabs.isEmpty) { _, isEmpty in
+            if isEmpty {
+                showSplit = false
+                splitTabID = nil
             }
         }
     }

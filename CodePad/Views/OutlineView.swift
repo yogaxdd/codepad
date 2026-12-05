@@ -9,16 +9,12 @@ struct OutlineView: View {
     @EnvironmentObject private var fileStore: FileStore
     @State private var symbols: [OutlineSymbol] = []
 
-    /// Bahasa yang didukung OutlineService (sisanya: list kosong).
-    private static let supportedExtensions: Set<String> = [
-        "swift", "js", "ts", "jsx", "tsx", "py",
-        "md", "markdown", "html", "htm",
-    ]
-
     var body: some View {
         Group {
             if let tab = fileStore.activeTab, !tab.isImage {
-                if Self.supportedExtensions.contains(tab.file.fileExtension) {
+                // v1.6: daftar ekstensi tinggal di OutlineService
+                // (satu sumber dengan Go to Symbol).
+                if OutlineService.supportedExtensions.contains(tab.file.fileExtension) {
                     if symbols.isEmpty {
                         VStack(spacing: 8) {
                             Image(systemName: "list.bullet")

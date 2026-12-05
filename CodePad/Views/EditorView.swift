@@ -34,6 +34,9 @@ struct EditorView: View {
     @State private var goToLineToken = 0
     @State private var goToLineValue = 1
 
+    // --- Go to Symbol (v1.6): sheet daftar simbol file aktif. ---
+    @State private var showGoToSymbol = false
+
     var body: some View {
         VStack(spacing: 0) {
             // --- Breadcrumbs (A3): root > subfolder > ... > file ---
@@ -232,18 +235,15 @@ struct EditorView: View {
                     .background(Color(hex: 0x1E1E1E))
                 }
             } else {
-                // VS Code empty-editor welcome screen.
-                VStack(spacing: 12) {
-                    Image(systemName: "doc.text")
-                        .font(.system(size: 48)).foregroundColor(Color(white: 0.3))
-                    Text("CodePad v1.3.1").font(.system(size: 20, weight: .semibold)).foregroundColor(.white)
-                    Text("Buka file dari Explorer, atau tekan Cmd+P untuk mencari file.")
-                        .font(.system(size: 13)).foregroundColor(Color(white: 0.6))
-                    Text("AI Agent: ikon sparkles di kiri • Settings: Cmd+,")
-                        .font(.system(size: 12)).foregroundColor(Color(white: 0.45))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(hex: 0x1E1E1E))
+                // v1.6: Welcome page beneran (logo + Open Folder / New
+                // File / Open File… + Recent + shortcut) — pengganti
+                // placeholder basi "CodePad v1.3.1". Tampil saat first
+                // launch (onAppear di ContentView tidak lagi auto-buka
+                // README) maupun saat tab TERAKHIR ditutup: activeTab
+                // nil → cabang ini, Monaco lama ikut terhapus dari
+                // hierarki (di-key .id(tab.id)), jadi kode lama tidak
+                // bisa "nempel" seperti bug LuminaCode.
+                WelcomeView()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .toggleFind)) { _ in
@@ -261,6 +261,11 @@ struct EditorView: View {
         .onReceive(NotificationCenter.default.publisher(for: .formatBeforeSave)) { _ in
             requestFormat()
         }
+        // Go to Symbol (v1.6): sheet daftar simbol file aktif.
+        .onReceive(NotificationCenter.default.publisher(for: .showGoToSymbol)) { _ in
+            guard let tab = fileStore.activeTab, !tab.isImage else { return }
+            showGoToSymbol = true
+        }
         .onChange(of: findQuery) { _, _ in currentMatchIndex = 0 }
         .onChange(of: fileStore.activeTabID) { _, _ in currentMatchIndex = 0 }
         .sheet(isPresented: $showGoToLine) {
@@ -268,6 +273,18 @@ struct EditorView: View {
                 GoToLineView(lineCount: max(1, tab.content.components(separatedBy: "\n").count)) { line in
                     goToLineValue = line
                     goToLineToken += 1
+                }
+            }
+        }
+        .sheet(isPresented: $showGoToSymbol) {
+            if let tab = fileStore.activeTab, !tab.isImage {
+                GoToSymbolView(
+                    symbols: OutlineService.symbols(fileExtension: tab.file.fileExtension,
+                                                    content: tab.content)
+                ) { symbol in
+                    if let current = fileStore.activeTab {
+                        fileStore.openFileAtLine(current.file, line: symbol.line)
+                    }
                 }
             }
         }
@@ -515,7 +532,8 @@ private struct EditorTabView: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: tab.file.iconName).font(.system(size: 11)).foregroundColor(.blue)
+            // v1.6: warna ikon per tipe file (FileIcon via FileItem).
+            Image(systemName: tab.file.iconName).font(.system(size: 11)).foregroundColor(tab.file.iconColor)
             Text(tab.title).font(.system(size: 12)).foregroundColor(.white).lineLimit(1)
             if tab.isDirty {
                 // Dot 10pt ala VS Code — BISA DI-TAP untuk menyimpan file ini.
