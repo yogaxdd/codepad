@@ -25,6 +25,7 @@ struct ChatEntry: Identifiable, Codable, Equatable {
 struct AIAgentPanel: View {
     @EnvironmentObject private var fileStore: FileStore
     @EnvironmentObject private var aiSettings: AISettings
+    @ObservedObject private var editorSettings = EditorSettings.shared
     @State private var messages: [ChatEntry] = []
     @State private var input = ""
     @State private var isLoading = false
@@ -35,9 +36,14 @@ struct AIAgentPanel: View {
     @State private var diffOldText = ""
     @State private var diffNewText = ""
     @State private var diffFileName = ""
-    // v1.0 D11 — riwayat chat: dimuat sekali saat panel pertama muncul,
-    // disimpan ke UserDefaults setiap kali messages berubah.
+    // v1.7 — riwayat chat sebagai SESI (bukan lagi satu percakapan
+    // datar v1.0): bisa dipilih ulang, rename, pin, hapus. Dimuat
+    // sekali saat panel pertama muncul, disimpan ke UserDefaults
+    // setiap kali messages / sesi berubah.
+    @State private var sessions: [ChatSession] = []
+    @State private var currentSessionID: UUID?
     @State private var didLoadHistory = false
+    @State private var showSessions = false
     // v1.0 D13 — @-mention file: file yang dilampirkan ke pesan berikutnya.
     @State private var attachedFiles: [FileItem] = []
     @State private var showFilePicker = false
@@ -62,12 +68,17 @@ struct AIAgentPanel: View {
                 Image(systemName: "sparkles").foregroundColor(.yellow)
                 Text("AI AGENT").font(.system(size: 11)).foregroundColor(Color(white: 0.75)).tracking(0.5)
                 Spacer()
-                // v1.0 D11 — New Chat: kosongkan riwayat (disimpan kosong
-                // juga lewat onChange) dan bersihkan error + lampiran file.
+                // v1.7 — Riwayat Chat: sheet daftar sesi (pilih / rename /
+                // pin / hapus). Sebelumnya riwayat hanya satu percakapan
+                // datar yang hilang begitu New Chat ditekan.
+                Button { showSessions = true } label: {
+                    Image(systemName: "list.bullet").font(.system(size: 12))
+                }
+                .buttonStyle(.plain).foregroundColor(Color(white: 0.7)).help("Riwayat chat — pilih, rename, pin, hapus percakapan")
+                // v1.7 — New Chat: buat sesi baru (sesi lama tetap
+                // tersimpan di Riwayat, tidak terhapus seperti v1.0).
                 Button {
-                    messages = []
-                    errorText = nil
-                    attachedFiles = []
+                    startNewSession()
                 } label: {
                     Image(systemName: "square.and.pencil").font(.system(size: 12))
                 }
@@ -87,6 +98,18 @@ struct AIAgentPanel: View {
             Toggle("Sertakan file aktif sebagai konteks", isOn: $aiSettings.includeActiveFile)
                 .font(.system(size: 11)).foregroundColor(Color(white: 0.7))
                 .padding(.horizontal, 12).padding(.vertical, 8)
+
+            // v1.7 — Auto-apply: jawaban AI yang berisi file utuh langsung
+            // diterapkan ke file aktif (tanpa buka sheet Diff dulu), plus
+            // banner "Urungkan" + garis hijau di editor. Default OFF.
+            Toggle("Auto-apply — terapkan perubahan AI langsung", isOn: $aiSettings.autoApply)
+                .font(.system(size: 11)).foregroundColor(Color(white: 0.7))
+                .padding(.horizontal, 12).padding(.vertical, 8)
+            if aiSettings.autoApply {
+                Text("ON: perubahan AI langsung masuk ke file aktif. Kalau kamu pindah tab atau mengedit file saat AI membalas, auto-apply dibatalkan supaya file yang salah tidak tertimpa — pakai \"Lihat Diff\" manual.")
+                    .font(.system(size: 11)).foregroundColor(.green)
+                    .padding(.horizontal, 12).padding(.bottom, 8)
+            }
 
             if !aiSettings.isConfigured {
                 Text("Belum dikonfigurasi: isi Base URL 9router (IP Tailscale laptop, contoh http://100.64.0.5:20128/v1) + API Key di Settings.")
@@ -116,7 +139,7 @@ struct AIAgentPanel: View {
                                     .font(.system(size: 12))
                                     .foregroundColor(Color(white: 0.8))
                                     .padding(.horizontal, 12).padding(.vertical, 7)
-                                    .background(Color(hex: 0x2D2D2D))
+                                    .background(editorSettings.uiTheme.inputBackground)
                                     .cornerRadius(16)
                             }
                             .buttonStyle(.plain)
@@ -148,11 +171,20 @@ struct AIAgentPanel: View {
                             }
                             .padding(10)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(m.role == "user" ? Color(hex: 0x2D2D2D) : Color(hex: 0x252526))
+                            .background(m.role == "user" ? editorSettings.uiTheme.inputBackground : editorSettings.uiTheme.panelBackground)
                             .cornerRadius(8)
                         }
                         if isLoading {
-                            ProgressView().padding(.top, 4)
+                            // v1.7 — animasi mengetik (tiga titik berdenyut)
+                            // ala Antigravity/LuminaCode, bukan ProgressView
+                            // polos. TimelineView = tanpa Timer manual.
+                            HStack(spacing: 6) {
+                                Text("AI sedang mengetik")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(Color(white: 0.6))
+                                TypingDotsView()
+                            }
+                            .padding(.top, 4)
                         }
                         if let err = errorText {
                             Text(err).font(.system(size: 12)).foregroundColor(.red).padding(.top, 4)
@@ -264,12 +296,17 @@ struct AIAgentPanel: View {
                     .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isLoading)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
-                .background(Color(hex: 0x2D2D2D))
+                .background(editorSettings.uiTheme.inputBackground)
                 .cornerRadius(16)
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(white: 0.2), lineWidth: 1))
 
-                // Model picker: nama ramah model terpilih, tap → menu 6 model GPT.
+                // Model picker (v1.7: label "Model" ditambah supaya jelas
+                // model apa yang aktif — picker sudah di bawah dekat input
+                // sejak v0.3, ala Antigravity/LuminaCode).
                 HStack(spacing: 4) {
+                    Text("Model")
+                        .font(.system(size: 11))
+                        .foregroundColor(Color(white: 0.5))
                     Menu {
                         ForEach(AISettings.gptModels) { m in
                             Button {
@@ -294,7 +331,7 @@ struct AIAgentPanel: View {
                                 .foregroundColor(Color(white: 0.6))
                         }
                         .padding(.horizontal, 8).padding(.vertical, 5)
-                        .background(Color(hex: 0x2D2D2D))
+                        .background(editorSettings.uiTheme.inputBackground)
                         .cornerRadius(8)
                     }
                     .buttonStyle(.plain)
@@ -308,20 +345,32 @@ struct AIAgentPanel: View {
             .padding(10)
         }
         .frame(width: 320)
-        .background(Color(hex: 0x252526))
+        .background(editorSettings.uiTheme.panelBackground)
         // v1.0 D11 — muat riwayat sekali saat panel pertama muncul.
         // .task di sini, bukan di init View (init bisa dipanggil ulang
         // oleh SwiftUI dan menimpa percakapan yang sedang berjalan).
         .task {
             if !didLoadHistory {
                 didLoadHistory = true
-                loadHistory()
+                loadSessions()
             }
         }
-        // v1.0 D11 — simpan setiap kali messages berubah: setelah user
+        // v1.7 — simpan sesi setiap kali messages berubah: setelah user
         // kirim, setelah AI balas (termasuk tiap delta streaming),
-        // dan setelah New Chat (menyimpan riwayat kosong).
-        .onChange(of: messages) { _, _ in saveHistory() }
+        // dan setelah New Chat / ganti sesi.
+        .onChange(of: messages) { _, _ in saveSessions() }
+        // v1.7 — sheet daftar sesi riwayat chat.
+        .sheet(isPresented: $showSessions) {
+            ChatSessionsView(
+                sessions: sessions,
+                currentSessionID: currentSessionID,
+                onSelect: { switchToSession($0) },
+                onNew: { startNewSession() },
+                onRename: { renameSession($0, to: $1) },
+                onTogglePin: { togglePinSession($0) },
+                onDelete: { deleteSession($0) }
+            )
+        }
         .sheet(isPresented: $showSettings) { SettingsView().environmentObject(aiSettings) }
         // v1.0 D13 — sheet picker file untuk @-mention.
         .sheet(isPresented: $showFilePicker) {
@@ -362,22 +411,158 @@ struct AIAgentPanel: View {
         }
     }
 
-    // MARK: - v1.0 D11: riwayat chat (UserDefaults, maks 50 pesan)
+    // MARK: - v1.7: riwayat chat sebagai sesi (Rename / Pin / Hapus)
 
-    /// Simpan messages ke UserDefaults (JSON, 50 pesan terakhir saja).
-    /// Hanya role + text yang tersimpan — tanpa API key, tanpa system prompt.
-    private func saveHistory() {
-        let trimmed = Array(messages.suffix(Self.maxHistoryMessages))
-        if let data = try? JSONEncoder().encode(trimmed) {
-            UserDefaults.standard.set(data, forKey: Self.historyKey)
+    private static let sessionsKey = "codepad.ai.sessions"
+    private static let activeSessionKey = "codepad.ai.activeSession"
+    private static let maxSessions = 20
+
+    /// Urutan sesi: yang di-pin dulu, lalu yang terbaru di-update.
+    private func sortSessions(_ a: ChatSession, _ b: ChatSession) -> Bool {
+        if a.isPinned != b.isPinned { return a.isPinned }
+        return a.updatedAt > b.updatedAt
+    }
+
+    /// Muat sesi-sesi tersimpan. Migrasi sekali dari riwayat datar lama
+    /// (key "codepad.ai.history" v1.0): isinya jadi satu sesi berjudul
+    /// dari pesan user pertamanya, lalu key lama dihapus supaya tidak
+    /// dimigrasi dua kali. Data rusak / belum ada = mulai sesi baru.
+    private func loadSessions() {
+        if let data = UserDefaults.standard.data(forKey: Self.sessionsKey),
+           let saved = try? JSONDecoder().decode([ChatSession].self, from: data),
+           !saved.isEmpty {
+            sessions = saved
+        } else if let data = UserDefaults.standard.data(forKey: Self.historyKey),
+                  let old = try? JSONDecoder().decode([ChatEntry].self, from: data),
+                  !old.isEmpty {
+            sessions = [ChatSession(title: ChatSession.defaultTitle(from: old), messages: old)]
+            UserDefaults.standard.removeObject(forKey: Self.historyKey)
+            saveSessions()
+        }
+        // Pilih sesi aktif: yang terakhir dipakai, atau yang terbaru.
+        if let idString = UserDefaults.standard.string(forKey: Self.activeSessionKey),
+           let id = UUID(uuidString: idString),
+           sessions.contains(where: { $0.id == id }) {
+            currentSessionID = id
+        } else {
+            currentSessionID = sessions.sorted(by: sortSessions).first?.id
+        }
+        if let id = currentSessionID,
+           let session = sessions.first(where: { $0.id == id }) {
+            messages = session.messages
+        } else {
+            startNewSession()
         }
     }
 
-    /// Muat riwayat tersimpan. Data rusak / key belum ada = mulai kosong.
-    private func loadHistory() {
-        guard let data = UserDefaults.standard.data(forKey: Self.historyKey),
-              let saved = try? JSONDecoder().decode([ChatEntry].self, from: data) else { return }
-        messages = Array(saved.suffix(Self.maxHistoryMessages))
+    /// Simpan semua sesi (maks 20, pin dipertahankan, yang terlama
+    /// dibuang) + id sesi aktif. Dipanggil setiap kali messages berubah
+    /// dan setiap kali sesi diubah (rename/pin/hapus/ganti). Hanya role
+    /// + text yang tersimpan — tanpa API key, tanpa system prompt.
+    private func saveSessions() {
+        var list = sessions
+        // Sinkronkan isi sesi aktif dari messages yang sedang tampil.
+        if let id = currentSessionID,
+           let idx = list.firstIndex(where: { $0.id == id }) {
+            list[idx].messages = Array(messages.suffix(Self.maxHistoryMessages))
+            list[idx].updatedAt = Date()
+            if list[idx].title == "Percakapan baru" {
+                list[idx].title = ChatSession.defaultTitle(from: messages)
+            }
+        }
+        // Buang sesi kosong yang bukan sesi aktif, lalu potong ke 20.
+        list = list.filter { !$0.messages.isEmpty || $0.id == currentSessionID }
+        list.sort(by: sortSessions)
+        if list.count > Self.maxSessions {
+            list = Array(list.prefix(Self.maxSessions))
+        }
+        sessions = list
+        if let data = try? JSONEncoder().encode(list) {
+            UserDefaults.standard.set(data, forKey: Self.sessionsKey)
+        }
+        if let id = currentSessionID {
+            UserDefaults.standard.set(id.uuidString, forKey: Self.activeSessionKey)
+        }
+    }
+
+    /// New Chat: buat sesi baru (kosong) dan jadikan aktif. Sesi lama
+    /// tetap tersimpan di Riwayat (tidak terhapus seperti v1.0).
+    private func startNewSession() {
+        let session = ChatSession(title: "Percakapan baru")
+        sessions.insert(session, at: 0)
+        currentSessionID = session.id
+        messages = []
+        errorText = nil
+        attachedFiles = []
+        saveSessions()
+    }
+
+    private func switchToSession(_ session: ChatSession) {
+        currentSessionID = session.id
+        messages = session.messages
+        errorText = nil
+        attachedFiles = []
+        showSessions = false
+        saveSessions()
+    }
+
+    private func renameSession(_ session: ChatSession, to title: String) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if let idx = sessions.firstIndex(where: { $0.id == session.id }) {
+            sessions[idx].title = trimmed
+            saveSessions()
+        }
+    }
+
+    private func togglePinSession(_ session: ChatSession) {
+        if let idx = sessions.firstIndex(where: { $0.id == session.id }) {
+            sessions[idx].isPinned.toggle()
+            saveSessions()
+        }
+    }
+
+    private func deleteSession(_ session: ChatSession) {
+        sessions.removeAll { $0.id == session.id }
+        if currentSessionID == session.id {
+            // Sesi aktif dihapus → pindah ke sesi terbaru, atau buat baru.
+            currentSessionID = sessions.sorted(by: sortSessions).first?.id
+            if let id = currentSessionID,
+               let next = sessions.first(where: { $0.id == id }) {
+                messages = next.messages
+            } else {
+                startNewSession()
+                return
+            }
+        }
+        saveSessions()
+    }
+
+    // MARK: - v1.7: Auto-apply AI
+
+    /// Terapkan blok kode jawaban AI ke file aktif — HANYA kalau tab
+    /// masih sama seperti saat pesan dikirim DAN isi file tidak berubah
+    /// selama AI membalas. Kalau tidak, batalkan dengan pesan jujur
+    /// (user bisa pakai "Lihat Diff" manual). Dipanggil setelah AI
+    /// selesai membalas (streaming maupun fallback non-streaming).
+    private func maybeAutoApply(reply: String, tabID: UUID?, oldContent: String?,
+                                url: URL?, fileName: String?) {
+        guard aiSettings.autoApply else { return }
+        guard let tabID, let oldContent, let url, let fileName else { return }
+        guard let newContent = DiffService.extractLargestCodeBlock(from: reply) else { return }
+        guard fileStore.activeTabID == tabID,
+              let tab = fileStore.activeTab, tab.file.url == url else {
+            errorText = "Auto-apply dibatalkan: kamu pindah tab saat AI membalas — pakai \"Lihat Diff\" untuk menerapkan manual."
+            return
+        }
+        guard tab.content == oldContent else {
+            errorText = "Auto-apply dibatalkan: file berubah saat AI membalas — pakai \"Lihat Diff\" untuk menerapkan manual."
+            return
+        }
+        guard let applied = fileStore.applyAIContent(newContent, source: "Auto-apply") else { return }
+        NotificationCenter.default.post(name: .aiChangedLines, object: nil, userInfo: [
+            "added": applied.addedLines, "addedCount": applied.addedCount,
+            "removedCount": applied.removedCount, "fileName": fileName, "fileURL": url])
     }
 
     // MARK: - v1.0 D13: @-mention file
@@ -487,6 +672,13 @@ struct AIAgentPanel: View {
         // Lampiran dikosongkan setelah pesan dikirim (bukan dipertahankan
         // untuk pesan berikutnya).
         attachedFiles = []
+        // v1.7 auto-apply: tangkap tab TUJUAN saat pesan dikirim —
+        // kalau user pindah tab / mengedit file saat AI membalas,
+        // auto-apply dibatalkan (jangan menimpa file yang salah).
+        let targetTabID = fileStore.activeTabID
+        let targetTabContent = fileStore.activeTab?.content
+        let targetTabURL = fileStore.activeTab?.file.url
+        let targetTabName = fileStore.activeTab?.file.name
         messages.append(ChatEntry(role: "user", text: prompt))
         isLoading = true
 
@@ -497,7 +689,7 @@ struct AIAgentPanel: View {
             // BOLEH sebelum blok. Tanpa format ini CodePad tidak bisa
             // menghitung diff merah/hijau yang benar. Penjelasan biasa
             // (tanpa ubah file) tetap dijawab normal dengan Markdown.
-            .init(role: "system", content: "Kamu adalah AI coding assistant di CodePad (VS Code clone iPad). Jawab ringkas, dalam Bahasa Indonesia. ATURAN PERUBAHAN FILE: kalau user minta mengubah, memperbaiki, atau membuat ulang isi file aktif, kembalikan SELURUH isi file baru dalam SATU blok kode ``` saja — satu blok, lengkap dari baris pertama sampai terakhir, tanpa penjelasan di dalam blok. Ringkasan singkat BOLEH ditulis sebelum blok itu. Jangan pecah jadi beberapa blok dan jangan hanya kirim potongan yang berubah. Kalau user cuma minta penjelasan atau bertanya tanpa mengubah file, jawab biasa dengan Markdown.")
+            .init(role: "system", content: "Kamu adalah AI coding assistant di CodePad (VS Code clone iPad). Jawab ringkas, dalam Bahasa Indonesia. ATURAN PERUBAHAN FILE: kalau user minta mengubah, memperbaiki, atau membuat ulang isi file aktif, kembalikan SELURUH isi file baru dalam SATU blok kode ``` saja — satu blok, lengkap dari baris pertama sampai terakhir, tanpa penjelasan di dalam blok. Ringkasan singkat BOLEH ditulis sebelum blok itu. Jangan pecah jadi beberapa blok dan jangan hanya kirim potongan yang berubah. Kalau user cuma minta penjelasan atau bertanya tanpa mengubah file, jawab biasa dengan Markdown." + (aiSettings.autoApply ? " MODE AUTO-APPLY AKTIF: kalau mengubah file, kirim HANYA satu blok kode berisi isi file baru lengkap — tanpa penjelasan di luar blok, supaya perubahan bisa diterapkan otomatis." : ""))
         ]
         // v0.3.1: tab gambar tidak punya konten teks — jangan kirim konteks kosong.
         if aiSettings.includeActiveFile, let tab = fileStore.activeTab, !tab.isImage {
@@ -535,6 +727,15 @@ struct AIAgentPanel: View {
                     }
                 }
                 await MainActor.run { isLoading = false }
+                // v1.7 — streaming selesai: coba auto-apply (kalau ON).
+                let streamedReply = await MainActor.run {
+                    messages.first(where: { $0.id == placeholderID })?.text ?? ""
+                }
+                await MainActor.run {
+                    maybeAutoApply(reply: streamedReply, tabID: targetTabID,
+                                   oldContent: targetTabContent, url: targetTabURL,
+                                   fileName: targetTabName)
+                }
             } catch {
                 // Barrier: MainActor.run di sini baru jalan setelah semua
                 // update delta yang sudah di-enqueue selesai, jadi teks
@@ -563,12 +764,36 @@ struct AIAgentPanel: View {
                             messages.append(ChatEntry(role: "assistant", text: reply))
                             isLoading = false
                         }
+                        // v1.7 — fallback non-streaming selesai: coba auto-apply.
+                        await MainActor.run {
+                            maybeAutoApply(reply: reply, tabID: targetTabID,
+                                           oldContent: targetTabContent, url: targetTabURL,
+                                           fileName: targetTabName)
+                        }
                     } catch {
                         await MainActor.run {
                             errorText = error.localizedDescription
                             isLoading = false
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/// Animasi mengetik (v1.7) — tiga titik berdenyut saat AI membalas.
+/// TimelineView = tanpa Timer manual; fase bergeser tiap 0,45 detik.
+private struct TypingDotsView: View {
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.45)) { context in
+            let phase = Int(context.date.timeIntervalSinceReferenceDate / 0.45) % 3
+            HStack(spacing: 3) {
+                ForEach(0..<3) { i in
+                    Circle()
+                        .fill(Color(white: 0.7))
+                        .frame(width: 6, height: 6)
+                        .opacity(i <= phase ? 1.0 : 0.25)
                 }
             }
         }

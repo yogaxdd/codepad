@@ -14,6 +14,7 @@ import SwiftUI
 /// Dicatat di README.
 struct WelcomeView: View {
     @EnvironmentObject private var fileStore: FileStore
+    @ObservedObject private var editorSettings = EditorSettings.shared
 
     var body: some View {
         ScrollView {
@@ -30,7 +31,7 @@ struct WelcomeView: View {
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(Color(hex: 0x1E1E1E))
+        .background(editorSettings.uiTheme.editorBackground)
     }
 
     // MARK: - Logo
@@ -40,7 +41,7 @@ struct WelcomeView: View {
             HStack(spacing: 12) {
                 Image(systemName: "chevron.left.forwardslash.chevron.right")
                     .font(.system(size: 40, weight: .semibold))
-                    .foregroundColor(Color(hex: 0x007ACC))
+                    .foregroundColor(editorSettings.uiTheme.accentColor)
                 Text("CodePad")
                     .font(.system(size: 36, weight: .bold))
                     .foregroundColor(.white)
@@ -65,7 +66,7 @@ struct WelcomeView: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(.white)
                     .padding(.horizontal, 18).padding(.vertical, 10)
-                    .background(Color(hex: 0x007ACC))
+                    .background(editorSettings.uiTheme.accentColor)
                     .cornerRadius(8)
             }
             .buttonStyle(.plain)

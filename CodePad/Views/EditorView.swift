@@ -37,6 +37,25 @@ struct EditorView: View {
     // --- Go to Symbol (v1.6): sheet daftar simbol file aktif. ---
     @State private var showGoToSymbol = false
 
+    // --- Auto-apply AI (v1.7): banner "Urungkan" + garis hijau inline. ---
+    @State private var aiBanner: AIBanner?
+    @State private var changedLines: [Int] = []
+    @State private var changedLinesToken = 0
+    /// Echo contentChanged dari apply itu sendiri (setValue) — JANGAN
+    /// dianggap ketikan user (kalau tidak, banner langsung hilang
+    /// begitu apply selesai). Satu echo pertama diabaikan, ketikan
+    /// berikutnya menghapus banner + decoration.
+    @State private var suppressDecorationClearOnce = false
+
+    /// Isi banner "AI mengubah file" (v1.7).
+    private struct AIBanner: Identifiable {
+        let id = UUID()
+        let fileName: String
+        let fileURL: URL
+        let addedCount: Int
+        let removedCount: Int
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // --- Breadcrumbs (A3): root > subfolder > ... > file ---
@@ -189,12 +208,18 @@ struct EditorView: View {
                 }
             }
             .frame(height: 35)
-            .background(Color(hex: 0x252526))
+            .background(editorSettings.uiTheme.sidebarBackground)
             Divider().background(Color(white: 0.15))
 
             // --- Find bar (A1) ---
             if showFind, let tab = fileStore.activeTab, !tab.isImage {
                 findBar
+                Divider().background(Color(white: 0.15))
+            }
+
+            // --- Banner auto-apply AI (v1.7): "AI mengubah <file> — Urungkan". ---
+            if let banner = aiBanner {
+                aiBannerBar(banner)
                 Divider().background(Color(white: 0.15))
             }
 
@@ -210,7 +235,17 @@ struct EditorView: View {
                             set: { _ in }
                         ),
                         language: tab.language,
-                        onTextChange: { newText in fileStore.updateActiveTabContent(newText) },
+                        onTextChange: { newText in
+                            fileStore.updateActiveTabContent(newText)
+                            // v1.7: ketikan user menghapus banner + garis
+                            // hijau. Echo dari apply sendiri diabaikan
+                            // sekali (lihat suppressDecorationClearOnce).
+                            if suppressDecorationClearOnce {
+                                suppressDecorationClearOnce = false
+                            } else if aiBanner != nil {
+                                clearAIBanner()
+                            }
+                        },
                         onCursorChange: { line, col in
                             guard var t = fileStore.activeTab else { return }
                             t.cursorLine = line; t.cursorColumn = col
@@ -223,7 +258,10 @@ struct EditorView: View {
                         onFormatResult: { status, message in handleFormatResult(status: status, message: message) },
                         goToLineToken: goToLineToken,
                         goToLineValue: goToLineValue,
-                        onGoToLineConsumed: { goToLineToken = 0 }
+                        onGoToLineConsumed: { goToLineToken = 0 },
+                        changedLines: changedLines,
+                        changedLinesToken: changedLinesToken,
+                        onChangedLinesConsumed: { changedLinesToken = 0 }
                     )
                     // v0.3.1: satu WKWebView per tab. Sebelumnya satu web view
                     // dipakai ulang untuk semua tab; saat ganti tab, konten
@@ -232,7 +270,7 @@ struct EditorView: View {
                     // Trade-off: ganti tab me-reload Monaco (isi dari cache
                     // CDN/bundle, beberapa ratus ms), tapi isi tab dijamin benar.
                     .id(tab.id)
-                    .background(Color(hex: 0x1E1E1E))
+                    .background(editorSettings.uiTheme.editorBackground)
                 }
             } else {
                 // v1.6: Welcome page beneran (logo + Open Folder / New
@@ -266,8 +304,36 @@ struct EditorView: View {
             guard let tab = fileStore.activeTab, !tab.isImage else { return }
             showGoToSymbol = true
         }
+        // Auto-apply / Diff Accept (v1.7): tampilkan banner Urungkan +
+        // tandai baris hijau di Monaco. Baris yang dihapus tidak bisa
+        // ditampilkan inline (sudah tidak ada di file baru) — jumlahnya
+        // tampil di banner (+N/−M).
+        .onReceive(NotificationCenter.default.publisher(for: .aiChangedLines)) { note in
+            guard let fileName = note.userInfo?["fileName"] as? String,
+                  let fileURL = note.userInfo?["fileURL"] as? URL,
+                  let added = note.userInfo?["added"] as? [Int],
+                  let addedCount = note.userInfo?["addedCount"] as? Int,
+                  let removedCount = note.userInfo?["removedCount"] as? Int else { return }
+            let banner = AIBanner(fileName: fileName, fileURL: fileURL,
+                                  addedCount: addedCount, removedCount: removedCount)
+            aiBanner = banner
+            changedLines = added
+            changedLinesToken += 1
+            suppressDecorationClearOnce = true
+            // Banner hilang sendiri setelah 10 detik (kalau masih banner
+            // yang sama — user mungkin sudah apply lagi).
+            Task {
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                if aiBanner?.id == banner.id { clearAIBanner() }
+            }
+        }
         .onChange(of: findQuery) { _, _ in currentMatchIndex = 0 }
         .onChange(of: fileStore.activeTabID) { _, _ in currentMatchIndex = 0 }
+        // Ganti tab = banner + garis hijau ikut hilang (decoration milik
+        // tab lama; MonacoWebView tab baru tidak punya decoration itu).
+        .onChange(of: fileStore.activeTabID) { _, _ in
+            if aiBanner != nil { clearAIBanner() }
+        }
         .sheet(isPresented: $showGoToLine) {
             if let tab = fileStore.activeTab, !tab.isImage {
                 GoToLineView(lineCount: max(1, tab.content.components(separatedBy: "\n").count)) { line in
@@ -288,6 +354,61 @@ struct EditorView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Banner auto-apply AI (v1.7)
+
+    /// Sembunyikan banner + hapus decoration hijau (token naik dengan
+    /// changedLines kosong → MonacoWebView memanggil clearChangedLines).
+    private func clearAIBanner() {
+        aiBanner = nil
+        if !changedLines.isEmpty {
+            changedLines = []
+            changedLinesToken += 1
+        }
+    }
+
+    private func aiBannerBar(_ banner: AIBanner) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 12))
+                .foregroundColor(.green)
+            Text("AI mengubah \(banner.fileName)")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+            Text("+\(banner.addedCount) −\(banner.removedCount)")
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundColor(.green)
+            Spacer()
+            Button("Urungkan") {
+                // Pulihkan snapshot SEBELUM apply (dibuat applyAIContent
+                // sebelum menimpa isi). Kalau snapshot tidak ada (tidak
+                // mungkin dalam alur normal), jangan ngapa-ngapain.
+                if let snap = fileStore.latestSnapshot(for: banner.fileURL) {
+                    fileStore.restoreSnapshot(snap)
+                }
+                clearAIBanner()
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundColor(.white)
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(Color.green.opacity(0.35))
+            .cornerRadius(6)
+            .buttonStyle(.plain)
+            .help("Kembalikan isi file seperti sebelum perubahan AI")
+            Button {
+                clearAIBanner()
+            } label: {
+                Image(systemName: "xmark").font(.system(size: 11))
+                    .foregroundColor(Color(white: 0.6))
+            }
+            .buttonStyle(.plain)
+            .help("Tutup banner (perubahan AI tetap diterapkan)")
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 32)
+        .background(Color(red: 0.10, green: 0.24, blue: 0.10))
     }
 
     // MARK: - Breadcrumbs (A3)
@@ -373,7 +494,7 @@ struct EditorView: View {
             }
         }
         .frame(height: 24)
-        .background(Color(hex: 0x252526))
+        .background(editorSettings.uiTheme.sidebarBackground)
     }
 
     // MARK: - Find in file (A1)
@@ -509,11 +630,16 @@ struct EditorView: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 35)
-        .background(Color(hex: 0x2D2D2D))
+        .background(editorSettings.uiTheme.inputBackground)
     }
 }
 
 extension Notification.Name {
+    /// Auto-apply / Diff Accept (v1.7): EditorView menampilkan banner
+    /// "Urungkan" + garis hijau inline. userInfo: "added" [Int] (nomor
+    /// baris baru yang ditambah), "addedCount" Int, "removedCount" Int,
+    /// "fileName" String, "fileURL" URL. Didefinisikan sekali di sini.
+    static let aiChangedLines = Notification.Name("CodePad.aiChangedLines")
     /// Toggle Find bar di EditorView (dipakai tombol kaca pembesar; siap
     /// dipanggil dari .commands Cmd+F tanpa mengedit CodePadApp).
     static let toggleFind = Notification.Name("CodePad.toggleFind")
@@ -527,6 +653,7 @@ extension Notification.Name {
 
 private struct EditorTabView: View {
     @EnvironmentObject private var fileStore: FileStore
+    @ObservedObject private var editorSettings = EditorSettings.shared
     let tab: EditorTab
     let isActive: Bool
 
@@ -553,7 +680,7 @@ private struct EditorTabView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 35)
-        .background(isActive ? Color(hex: 0x1E1E1E) : Color(hex: 0x2D2D2D))
+        .background(isActive ? editorSettings.uiTheme.tabActiveBackground : editorSettings.uiTheme.tabBackground)
         .onTapGesture { fileStore.activeTabID = tab.id }
     }
 }
@@ -582,7 +709,7 @@ private struct ImagePreviewView: View {
                 Text("Preview — tidak bisa diedit").font(.system(size: 11)).foregroundColor(Color(white: 0.5))
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(Color(hex: 0x252526))
+            .background(editorSettings.uiTheme.sidebarBackground)
             Divider().background(Color(white: 0.15))
 
             if let img = uiImage {
@@ -593,17 +720,17 @@ private struct ImagePreviewView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .padding(16)
                 }
-                .background(Color(hex: 0x1E1E1E))
+                .background(editorSettings.uiTheme.editorBackground)
             } else if let err = loadError {
                 VStack(spacing: 8) {
                     Image(systemName: "photo.slash").font(.system(size: 32)).foregroundColor(Color(white: 0.4))
                     Text(err).font(.system(size: 13)).foregroundColor(.red).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(hex: 0x1E1E1E))
+                .background(editorSettings.uiTheme.editorBackground)
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(hex: 0x1E1E1E))
+                    .background(editorSettings.uiTheme.editorBackground)
             }
         }
         .task(id: tab.id) {

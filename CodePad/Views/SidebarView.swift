@@ -83,6 +83,7 @@ private enum FileTemplate: String, CaseIterable, Identifiable {
 /// di v0.1 (roadmap v0.3) — tidak ada case Extensions di sini.
 struct SidebarView: View {
     @EnvironmentObject private var fileStore: FileStore
+    @ObservedObject private var editorSettings = EditorSettings.shared
     @Binding var selected: ActivityItem
     @State private var showingNewFileAlert = false
     @State private var showingNewFolderAlert = false
@@ -150,7 +151,7 @@ struct SidebarView: View {
             }
         }
         .frame(width: 260)
-        .background(Color(hex: 0x252526))
+        .background(editorSettings.uiTheme.sidebarBackground)
         .alert("File baru", isPresented: $showingNewFileAlert) {
             TextField("nama.swift", text: $newName)
             // Template isi file (B7) — Menu picker di dalam alert.

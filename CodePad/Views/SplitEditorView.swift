@@ -16,6 +16,7 @@ import SwiftUI
 ///   murni edit + save (auto-save jalan lewat updateTabContent).
 struct SplitEditorView: View {
     @EnvironmentObject private var fileStore: FileStore
+    @ObservedObject private var editorSettings = EditorSettings.shared
     @Binding var splitTabID: UUID?
     var onClose: () -> Void
 
@@ -33,7 +34,7 @@ struct SplitEditorView: View {
             Divider().background(Color(white: 0.15))
             splitContent
         }
-        .background(Color(hex: 0x1E1E1E))
+        .background(editorSettings.uiTheme.editorBackground)
         .onAppear { reconcileSplitTab() }
         .onChange(of: fileStore.activeTabID) { _, _ in reconcileSplitTab() }
         .onChange(of: fileStore.openTabs.map(\.id)) { _, _ in reconcileSplitTab() }
@@ -80,7 +81,7 @@ struct SplitEditorView: View {
             .help("Tutup split editor")
         }
         .frame(height: 35)
-        .background(Color(hex: 0x252526))
+        .background(editorSettings.uiTheme.sidebarBackground)
     }
 
     // MARK: - Konten kolom kanan
@@ -97,7 +98,7 @@ struct SplitEditorView: View {
                             .font(.system(size: 12)).foregroundColor(Color(white: 0.6))
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(hex: 0x1E1E1E))
+                    .background(editorSettings.uiTheme.editorBackground)
                 } else {
                     MonacoWebView(
                         text: Binding(
@@ -117,7 +118,7 @@ struct SplitEditorView: View {
                         }
                     )
                     .id(tab.id)
-                    .background(Color(hex: 0x1E1E1E))
+                    .background(editorSettings.uiTheme.editorBackground)
                 }
             } else {
                 // State kosong: tidak ada tab lain untuk di-split.
@@ -136,13 +137,13 @@ struct SplitEditorView: View {
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(.white)
                             .padding(.horizontal, 16).padding(.vertical, 8)
-                            .background(Color(hex: 0x007ACC))
+                            .background(editorSettings.uiTheme.accentColor)
                             .cornerRadius(8)
                     }
                     .buttonStyle(.plain)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(hex: 0x1E1E1E))
+                .background(editorSettings.uiTheme.editorBackground)
                 .padding()
             }
         }
@@ -197,7 +198,7 @@ private struct SplitTabChip: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 35)
-        .background(isSplit ? Color(hex: 0x1E1E1E) : Color(hex: 0x2D2D2D))
+        .background(isSplit ? editorSettings.uiTheme.tabActiveBackground : editorSettings.uiTheme.tabBackground)
         .opacity(isLeftActive ? 0.45 : 1.0)
         .onTapGesture { onTap() }
         .help(isLeftActive ? "\(tab.title) sudah terbuka di kolom kiri" : tab.title)

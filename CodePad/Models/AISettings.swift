@@ -48,6 +48,13 @@ final class AISettings: ObservableObject {
     @Published var includeActiveFile: Bool {
         didSet { UserDefaults.standard.set(includeActiveFile, forKey: "ai.includeActiveFile") }
     }
+    /// Auto-apply AI (v1.7): kalau ON dan AI membalas dengan blok kode
+    /// (file utuh), perubahan LANGSUNG diterapkan ke file aktif tanpa
+    /// buka sheet Diff dulu — plus banner "Urungkan" + garis hijau
+    /// inline di editor. Default OFF (perilaku lama: Lihat Diff manual).
+    @Published var autoApply: Bool {
+        didSet { UserDefaults.standard.set(autoApply, forKey: "codepad.ai.autoApply") }
+    }
     /// Hasil GET /v1/models terakhir — hanya info verifikasi koneksi,
     /// BUKAN sumber daftar picker (picker = gptModels di atas).
     @Published var availableModels: [String] = []
@@ -70,6 +77,10 @@ final class AISettings: ObservableObject {
         if UserDefaults.standard.object(forKey: "ai.includeActiveFile") == nil {
             self.includeActiveFile = true
         }
+        // Auto-apply default OFF — perilaku lama (Lihat Diff manual)
+        // yang jalan sampai user sengaja menyalakannya.
+        self.autoApply = UserDefaults.standard.object(forKey: "codepad.ai.autoApply") == nil
+            ? false : UserDefaults.standard.bool(forKey: "codepad.ai.autoApply")
     }
 
     /// Base URL without a trailing slash, for building /v1/... paths.

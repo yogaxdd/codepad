@@ -8,6 +8,7 @@ struct ContentView: View {
     @EnvironmentObject private var aiSettings: AISettings
     @EnvironmentObject private var liveServer: LiveServer
     @State private var activity: ActivityItem = .explorer
+    @ObservedObject private var editorSettings = EditorSettings.shared
     @State private var showAIPanel = false
     @State private var showTerminal = false
     @State private var showCommandPalette = false
@@ -142,7 +143,7 @@ struct ContentView: View {
     var body: some View {
         rootLayout
             .overlay(alignment: .topTrailing) { zenExitButton }
-        .background(Color(hex: 0x1E1E1E))
+        .background(editorSettings.uiTheme.editorBackground)
         .overlay { paletteOverlay }
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $showHistory) { HistoryView() }

@@ -33,16 +33,20 @@ struct SettingsView: View {
                         Text("18").tag(18)
                     }
                     .pickerStyle(.segmented)
-                    Picker("Tema editor", selection: $editorSettings.themeId) {
+                    Picker("Tema (editor + seluruh UI)", selection: $editorSettings.themeId) {
+                        Text("Dark Modern").tag("dark-modern")
                         Text("Dark").tag("vs-dark")
                         Text("Light").tag("vs")
                         Text("Monokai").tag("monokai")
                         Text("Solarized Dark").tag("solarized-dark")
+                        Text("One Dark Pro").tag("one-dark-pro")
                     }
                     .pickerStyle(.menu)
                     .onChange(of: editorSettings.themeId) { _, newValue in
                         extensionSettings.themeId = newValue
                     }
+                    Text("v1.7: tema mengubah editor Monaco DAN seluruh UI (Sidebar, Activity Bar, Status Bar, panel AI). Default baru: Dark Modern — user yang sudah pernah memilih tema tidak dipaksa pindah. Light hanya mengubah Monaco; chrome tetap gelap supaya teks putih tetap terbaca.")
+                        .font(.system(size: 12)).foregroundColor(.secondary)
                 }
                 Section(header: Text("AI Agent — 9router")) {
                     Text("9router jalan di laptop kamu (bukan di iPad). Isi IP Tailscale laptop di Base URL. API Key dibuat di dashboard 9router (Endpoint & Key).")
@@ -63,6 +67,9 @@ struct SettingsView: View {
                     Text("Model yang dikirim ke 9router: \(aiSettings.model)")
                         .font(.system(size: 12)).foregroundColor(.secondary)
                     Toggle("Sertakan file aktif sebagai konteks", isOn: $aiSettings.includeActiveFile)
+                    Toggle("Auto-apply — terapkan perubahan AI langsung", isOn: $aiSettings.autoApply)
+                    Text("ON: jawaban AI yang berisi file utuh langsung diterapkan ke file aktif (tanpa Lihat Diff), dengan banner \"Urungkan\" + garis hijau di editor. Kalau kamu pindah tab atau mengedit file saat AI membalas, auto-apply dibatalkan. Default OFF.")
+                        .font(.system(size: 12)).foregroundColor(.secondary)
                     Button(isTesting ? "Mengetes…" : "Tes koneksi (GET /v1/models)") {
                         Task { await testConnection() }
                     }
@@ -111,7 +118,7 @@ struct SettingsView: View {
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
                 Section(header: Text("Tentang")) {
-                    Text("CodePad v1.6.0 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v1.6: Welcome page (logo + Open Folder / New File / Open File… + Recent + shortcut), Close Tab (Cmd+W — tab terakhir ditutup = editor bersih + Welcome page), ikon + warna file per tipe di Explorer/tab/Search/Command Palette, Go to Symbol (Ctrl+Shift+O). v1.5: Split Editor (kolom kanan, hanya tab yang berbeda dari kiri), Go to Line (sheet / Cmd+G), Format on Save (toggle di Editor), riwayat terminal tersimpan antar restart. v1.4: Markdown Preview (marked.js), Format Document (formatter bawaan Monaco), Outline (Swift/JS/Python/Markdown/HTML), Riwayat File (undo perubahan AI, di memori saja), Zen Mode, cabang git asli dari .git/HEAD. v1.3: Python lokal via Pyodide (WASM, butuh internet pertama kali) + Node-shim untuk JS lokal (setTimeout/process/Buffer; require tetap butuh Remote). v1.2: Terminal — panel bawah dengan mode Lokal (JS) dan Remote (Node/Python beneran lewat codepad-runner di VPS, folder codepad-runner/ di repo). v1.1: Live Server localhost:8080 + preview kanan auto-reload. Bukan port literal codebase VS Code: Git penuh dan Extension Marketplace VS Code belum ada.")
+                    Text("CodePad v1.7.0 — clone tampilan VS Code untuk iPad (SwiftUI + Monaco). v1.7: Auto-apply AI (toggle di panel AI — perubahan langsung masuk ke file + banner Urungkan + garis hijau inline; batal otomatis kalau kamu pindah tab / edit file saat AI membalas), Riwayat Chat sebagai sesi (pilih ulang, Rename, Pin, Hapus — migrasi otomatis dari riwayat lama), tema full UI + 2 tema baru (Dark Modern = default baru, One Dark Pro; total 6 — Light hanya mengubah Monaco, chrome tetap gelap), model picker di bawah dekat input + animasi mengetik. v1.6: Welcome page (logo + Open Folder / New File / Open File… + Recent + shortcut), Close Tab (Cmd+W — tab terakhir ditutup = editor bersih + Welcome page), ikon + warna file per tipe di Explorer/tab/Search/Command Palette, Go to Symbol (Ctrl+Shift+O). v1.5: Split Editor (kolom kanan, hanya tab yang berbeda dari kiri), Go to Line (sheet / Cmd+G), Format on Save (toggle di Editor), riwayat terminal tersimpan antar restart. v1.4: Markdown Preview (marked.js), Format Document (formatter bawaan Monaco), Outline (Swift/JS/Python/Markdown/HTML), Riwayat File (undo perubahan AI, di memori saja), Zen Mode, cabang git asli dari .git/HEAD. v1.3: Python lokal via Pyodide (WASM, butuh internet pertama kali) + Node-shim untuk JS lokal (setTimeout/process/Buffer; require tetap butuh Remote). v1.2: Terminal — panel bawah dengan mode Lokal (JS) dan Remote (Node/Python beneran lewat codepad-runner di VPS, folder codepad-runner/ di repo). v1.1: Live Server localhost:8080 + preview kanan auto-reload. Bukan port literal codebase VS Code: Git penuh dan Extension Marketplace VS Code belum ada.")
                         .font(.system(size: 12)).foregroundColor(.secondary)
                 }
             }

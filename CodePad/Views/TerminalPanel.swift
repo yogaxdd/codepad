@@ -12,6 +12,7 @@ import WebKit
 struct TerminalPanel: View {
     @EnvironmentObject private var fileStore: FileStore
     @ObservedObject private var terminalSettings = TerminalSettings.shared
+    @ObservedObject private var editorSettings = EditorSettings.shared
     /// v1.3: Pyodide — diamati supaya status load tampil di header.
     @ObservedObject private var pythonRunner = LocalPythonRunner.shared
 
@@ -98,7 +99,7 @@ struct TerminalPanel: View {
             .frame(height: 36)
         }
         .frame(height: 220)
-        .background(Color(hex: 0x1E1E1E))
+        .background(editorSettings.uiTheme.editorBackground)
         // v1.3: web view Pyodide di-mount tak terlihat (1x1, opacity 0)
         // supaya tetap di hierarchy saat panel terbuka; singleton tetap
         // mempertahankannya saat panel ditutup.

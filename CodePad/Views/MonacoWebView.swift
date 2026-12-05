@@ -29,6 +29,13 @@ struct MonacoWebView: UIViewRepresentable {
     var goToLineToken: Int = 0
     var goToLineValue: Int = 1
     var onGoToLineConsumed: () -> Void = {}
+    /// Garis hijau inline (v1.7, auto-apply AI): token naik tiap kali
+    /// EditorView minta tandai / hapus decoration. `changedLines`
+    /// kosong = hapus semua decoration; berisi nomor baris = tandai
+    /// baris itu hijau. Pola token yang sama seperti formatToken.
+    var changedLines: [Int] = []
+    var changedLinesToken: Int = 0
+    var onChangedLinesConsumed: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
@@ -81,6 +88,13 @@ struct MonacoWebView: UIViewRepresentable {
             context.coordinator.goToLine(webView: webView, line: goToLineValue)
             DispatchQueue.main.async { onGoToLineConsumed() }
         }
+        // Garis hijau inline (v1.7): token naik = tandai (lines berisi)
+        // atau hapus (lines kosong) decoration hijau di Monaco.
+        if changedLinesToken != 0 && changedLinesToken != context.coordinator.lastChangedLinesToken {
+            context.coordinator.lastChangedLinesToken = changedLinesToken
+            context.coordinator.markChangedLines(webView: webView, lines: changedLines)
+            DispatchQueue.main.async { onChangedLinesConsumed() }
+        }
     }
 
     final class Coordinator: NSObject, WKScriptMessageHandler {
@@ -101,6 +115,8 @@ struct MonacoWebView: UIViewRepresentable {
         var lastFormatToken: Int = 0
         /// Go to Line (v1.5): token terakhir yang sudah dijalankan.
         var lastGoToLineToken: Int = 0
+        /// Garis hijau inline (v1.7): token terakhir yang sudah dijalankan.
+        var lastChangedLinesToken: Int = 0
         /// Snapshot opsi editor terakhir yang dikirim ke JS; nil = belum
         /// pernah dikirim (paksa kirim pertama kali setelah ready).
         private var lastOptions: EditorOptions?
@@ -190,6 +206,17 @@ struct MonacoWebView: UIViewRepresentable {
         /// mengalir balik lewat postMessage "cursor" seperti biasa.
         func goToLine(webView: WKWebView, line: Int) {
             webView.evaluateJavaScript("window.goToLine(\(line));", completionHandler: nil)
+        }
+
+        /// Garis hijau inline (v1.7): tandai baris yang ditambah AI
+        /// (lines berisi) atau hapus semua decoration (lines kosong).
+        /// Nomor baris dikirim sebagai array JSON — aman dari injeksi.
+        func markChangedLines(webView: WKWebView, lines: [Int]) {
+            let json = "[" + lines.map(String.init).joined(separator: ",") + "]"
+            let js = lines.isEmpty
+                ? "window.clearChangedLines();"
+                : "window.markChangedLines(\(json));"
+            webView.evaluateJavaScript(js, completionHandler: nil)
         }
 
         /// Called by AIAgentPanel "Apply ke editor" — inserts text at cursor.

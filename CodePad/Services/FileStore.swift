@@ -464,13 +464,40 @@ final class FileStore: ObservableObject {
     /// dengan TIDAK memanggil ini — tutup DiffView tanpa Accept.
     /// v1.4: snapshot dulu, supaya Accept bisa di-undo lewat Riwayat.
     func applyDiffResult(newContent: String) {
-        guard var tab = activeTab, !tab.isImage else { return }
-        guard tab.content != newContent else { return }
-        snapshotActiveTab(source: "Diff Accept")
+        _ = applyAIContent(newContent, source: "Diff Accept")
+    }
+
+    /// Terapkan isi baru dari AI ke tab aktif (v1.7, auto-apply +
+    /// Diff Accept manual — satu jalur). Snapshot dibuat dulu dengan
+    /// `source` yang diberikan. Return nomor baris baru yang ditambah
+    /// AI + jumlah baris yang dihapus, untuk decoration hijau inline
+    /// dan banner Urungkan; nil kalau tidak ada yang diterapkan
+    /// (tidak ada tab / tab gambar / isi sama persis).
+    /// PENTING: pemanggil (AIAgentPanel) harus sudah memverifikasi
+    /// tab yang dituju masih tab yang sama seperti saat AI dikirim —
+    /// fungsi ini hanya menerapkan ke tab AKTIF saat dipanggil.
+    @discardableResult
+    func applyAIContent(_ newContent: String, source: String) -> (addedLines: [Int], addedCount: Int, removedCount: Int)? {
+        guard var tab = activeTab, !tab.isImage else { return nil }
+        guard tab.content != newContent else { return nil }
+        let result = DiffService.diff(old: tab.content, new: newContent)
+        let addedLines = result.lines.compactMap { line -> Int? in
+            guard line.kind == .added else { return nil }
+            return line.newLineNumber
+        }
+        snapshotActiveTab(source: source)
         tab.content = newContent
         tab.isDirty = true
         activeTab = tab
         scheduleAutoSave(for: tab.id)
+        return (addedLines, result.addedCount, result.removedCount)
+    }
+
+    /// Snapshot terbaru untuk satu file (v1.7) — dipakai tombol
+    /// "Urungkan" di banner auto-apply: snapshot ini adalah isi file
+    /// SEBELUM apply terakhir (dibuat applyAIContent di atas).
+    func latestSnapshot(for url: URL) -> FileSnapshot? {
+        historySnapshots.last { $0.fileURL == url }
     }
 
     // MARK: - File History (v1.4)

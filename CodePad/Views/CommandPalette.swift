@@ -8,6 +8,7 @@ import SwiftUI
 /// Presented as a centered overlay in ContentView.
 struct CommandPalette: View {
     @EnvironmentObject private var fileStore: FileStore
+    @ObservedObject private var editorSettings = EditorSettings.shared
     @Binding var isPresented: Bool
     @State private var query = ""
     @State private var selectedIndex = 0
@@ -387,7 +388,7 @@ struct CommandPalette: View {
             .frame(maxHeight: 320)
         }
         .frame(width: 560)
-        .background(Color(hex: 0x252526))
+        .background(editorSettings.uiTheme.panelBackground)
         .cornerRadius(10)
         .shadow(radius: 24)
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(white: 0.25), lineWidth: 1))

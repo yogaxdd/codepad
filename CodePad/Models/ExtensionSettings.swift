@@ -14,10 +14,13 @@ final class ExtensionSettings: ObservableObject {
     static let shared = ExtensionSettings()
 
     static let themeKey = "codepad.editor.theme"
-    static let defaultTheme = "vs-dark"
+    static let defaultTheme = "dark-modern"
     /// ID tema yang dikenal monaco.html. Nilai di luar daftar ini
     /// dimigrasikan ke default supaya editor tidak dapat tema asing.
-    static let knownThemes = ["vs-dark", "vs", "monokai", "solarized-dark"]
+    /// v1.7: + "dark-modern" / "one-dark-pro" (sama seperti
+    /// EditorSettings.supportedThemes).
+    static let knownThemes = ["vs-dark", "vs", "monokai", "solarized-dark",
+                              "dark-modern", "one-dark-pro"]
 
     @Published var themePackEnabled: Bool {
         didSet {

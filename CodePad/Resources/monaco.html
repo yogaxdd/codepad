@@ -11,6 +11,12 @@
     display: none; color: #ccc; font: 14px -apple-system, sans-serif;
     padding: 24px; line-height: 1.6;
   }
+  /* Garis hijau inline (v1.7, auto-apply AI): baris yang ditambah AI.
+     Baris yang DIHAPUS tidak bisa ditampilkan inline — baris itu sudah
+     tidak ada di file baru; jumlahnya tampil di banner Urungkan (+N/−M).
+     Decoration dihapus Swift saat user mengetik / ganti tab. */
+  .ai-added-line { background: rgba(46, 160, 67, 0.18); }
+  .ai-added-gutter { background: #2EA043; width: 4px !important; margin-left: 3px; }
 </style>
 </head>
 <body>
@@ -128,6 +134,33 @@
     }
   };
 
+  // Garis hijau inline (v1.7): tandai baris yang ditambah AI setelah
+  // auto-apply / Diff Accept. deltaDecorations mengganti decoration
+  // lama (disimpan di changeDecorationIds) — panggil clearChangedLines
+  // untuk menghapus. Baris di luar 1..lineCount diabaikan diam-diam.
+  var changeDecorationIds = [];
+  window.markChangedLines = function (lines) {
+    try {
+      if (!editor) return;
+      var maxLine = editor.getModel().getLineCount();
+      var decs = [];
+      (lines || []).forEach(function (n) {
+        n = n | 0;
+        if (n < 1 || n > maxLine) return;
+        decs.push({ range: new monaco.Range(n, 1, n, 1),
+                    options: { isWholeLine: true, className: 'ai-added-line',
+                               linesDecorationsClassName: 'ai-added-gutter' } });
+      });
+      changeDecorationIds = editor.deltaDecorations(changeDecorationIds, decs);
+    } catch (e) { /* decoration gagal = kosmetik, jangan crash editor */ }
+  };
+  window.clearChangedLines = function () {
+    try {
+      if (!editor) return;
+      changeDecorationIds = editor.deltaDecorations(changeDecorationIds, []);
+    } catch (e) {}
+  };
+
   require.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs' } });
   require(['vs/editor/editor.main'], function () {
     // Tema custom (v1.0) — didefinisikan sekali saat Monaco siap.
@@ -174,6 +207,51 @@
         'editorCursor.foreground': '#D33682',
         'editor.selectionBackground': '#073642',
         'editor.inactiveSelectionBackground': '#073642'
+      }
+    });
+    // dark-modern (v1.7, DEFAULT baru) — ala vscode.dev: editor #1F1F1F.
+    monaco.editor.defineTheme('dark-modern', {
+      base: 'vs-dark', inherit: true,
+      rules: [
+        { token: '', foreground: 'CCCCCC', background: '1F1F1F' },
+        { token: 'comment', foreground: '6A9955' },
+        { token: 'keyword', foreground: '569CD6' },
+        { token: 'string', foreground: 'CE9178' },
+        { token: 'number', foreground: 'B5CEA8' },
+        { token: 'type', foreground: '4EC9B0' },
+        { token: 'identifier', foreground: 'CCCCCC' }
+      ],
+      colors: {
+        'editor.background': '#1F1F1F',
+        'editor.foreground': '#CCCCCC',
+        'editor.lineHighlightBackground': '#2A2D2E',
+        'editorLineNumber.foreground': '#858585',
+        'editorCursor.foreground': '#AEAFAD',
+        'editor.selectionBackground': '#264F78',
+        'editor.inactiveSelectionBackground': '#3A3D41'
+      }
+    });
+    // one-dark-pro (v1.7) — palet One Dark (Atom): editor #282C34.
+    monaco.editor.defineTheme('one-dark-pro', {
+      base: 'vs-dark', inherit: true,
+      rules: [
+        { token: '', foreground: 'ABB2BF', background: '282C34' },
+        { token: 'comment', foreground: '5C6370', fontStyle: 'italic' },
+        { token: 'keyword', foreground: 'C678DD' },
+        { token: 'string', foreground: '98C379' },
+        { token: 'number', foreground: 'D19A66' },
+        { token: 'type', foreground: 'E5C07B' },
+        { token: 'identifier', foreground: 'ABB2BF' },
+        { token: 'delimiter', foreground: 'ABB2BF' }
+      ],
+      colors: {
+        'editor.background': '#282C34',
+        'editor.foreground': '#ABB2BF',
+        'editor.lineHighlightBackground': '#2C313A',
+        'editorLineNumber.foreground': '#5C6370',
+        'editorCursor.foreground': '#528BFF',
+        'editor.selectionBackground': '#3E4451',
+        'editor.inactiveSelectionBackground': '#2C313A'
       }
     });
     editor = monaco.editor.create(document.getElementById('editor'), {

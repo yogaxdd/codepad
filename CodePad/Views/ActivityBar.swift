@@ -31,6 +31,7 @@ enum ActivityItem: String, CaseIterable, Identifiable {
 
 struct ActivityBar: View {
     @Binding var selected: ActivityItem
+    @ObservedObject private var editorSettings = EditorSettings.shared
     var onAISelected: () -> Void = {}
 
     var body: some View {
@@ -74,7 +75,7 @@ struct ActivityBar: View {
             .help("Settings")
         }
         .frame(width: 48)
-        .background(Color(hex: 0x333333))
+        .background(editorSettings.uiTheme.activityBackground)
     }
 }
 

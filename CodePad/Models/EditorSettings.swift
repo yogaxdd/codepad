@@ -9,10 +9,21 @@ import Combine
 final class EditorSettings: ObservableObject {
     static let shared = EditorSettings()
 
-    /// Tema Monaco yang didukung: bawaan "vs-dark" / "vs" + custom
-    /// "monokai" / "solarized-dark" (didefinisikan di monaco.html).
-    static let supportedThemes = ["vs-dark", "vs", "monokai", "solarized-dark"]
-    static let defaultTheme = "vs-dark"
+    /// Tema yang didukung: bawaan "vs-dark" / "vs" + custom
+    /// "monokai" / "solarized-dark" (v1.0, di monaco.html) +
+    /// "dark-modern" / "one-dark-pro" (v1.7). Tema juga mengubah
+    /// SELURUH UI SwiftUI lewat UITheme (bukan cuma Monaco).
+    static let supportedThemes = ["vs-dark", "vs", "monokai", "solarized-dark",
+                                  "dark-modern", "one-dark-pro"]
+    /// Default untuk user BARU (v1.7): Dark Modern. User lama yang
+    /// sudah pernah memilih tema TIDAK dipaksa pindah — init di bawah
+    /// memakai tema tersimpan kalau ada (lihat komentar init).
+    static let defaultTheme = "dark-modern"
+
+    /// Palet UI (Activity Bar / Sidebar / Status Bar / panel) untuk
+    /// tema aktif. Light ("vs") memakai palet Dark supaya teks putih
+    /// tetap terbaca — dicatat jujur di README.
+    var uiTheme: UIPalette { UITheme.palette(for: themeId) }
 
     static let minFontSize = 12
     static let maxFontSize = 18

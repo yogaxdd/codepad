@@ -184,8 +184,18 @@ struct DiffView: View {
     /// picu auto-save (kalau ON), tutup sheet. Kalau auto-save OFF,
     /// file di disk baru berubah saat Cmd+S / tap dot di tab.
     /// Revert = jangan tekan Accept, cukup tutup sheet ini.
+    /// v1.7: Accept manual juga memicu banner "Urungkan" + garis
+    /// hijau inline di editor (notifikasi .aiChangedLines yang sama
+    /// seperti auto-apply) — snapshot dibuat applyAIContent.
     private func accept() {
-        fileStore.applyDiffResult(newContent: newText)
+        guard let applied = fileStore.applyAIContent(newText, source: "Diff Accept") else {
+            dismiss()
+            return
+        }
+        NotificationCenter.default.post(name: .aiChangedLines, object: nil, userInfo: [
+            "added": applied.addedLines, "addedCount": applied.addedCount,
+            "removedCount": applied.removedCount, "fileName": fileName,
+            "fileURL": fileStore.activeTab?.file.url as Any])
         dismiss()
     }
 }

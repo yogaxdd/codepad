@@ -9,6 +9,7 @@ import SwiftUI
 struct StatusBar: View {
     @EnvironmentObject private var fileStore: FileStore
     @EnvironmentObject private var liveServer: LiveServer
+    @ObservedObject private var editorSettings = EditorSettings.shared
     /// Word count toggle (contract key, default true). @AppStorage reads
     /// the same key and re-renders the bar when another view flips it.
     @AppStorage("codepad.ext.wordCount") private var wordCountEnabled = true
@@ -125,7 +126,7 @@ struct StatusBar: View {
             .padding(.horizontal, 12)
         }
         .frame(height: 24)
-        .background(Color(hex: 0x007ACC))
+        .background(editorSettings.uiTheme.statusBackground)
     }
 
     // MARK: - Active tab stats (computed from the live tab content)
