@@ -94,7 +94,7 @@ struct EditorView: View {
 
     /// Tab bar (v1.8: diekstrak dari body — satu HStack raksasa
     /// bikin compiler kehabisan waktu type-check; pelajaran v1.4.2).
-    private var tabBar: some View {
+    @ViewBuilder private var tabBar: some View {
         HStack(spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 0) {
@@ -264,7 +264,60 @@ struct EditorView: View {
     }
 
     /// Area editor (v1.8: diekstrak dari body — alasan sama).
-    private var editorArea: some View {
+    /// Monaco editor (v1.8: diekstrak dari editorArea — initializer
+    /// dengan ~20 argumen bikin type-checker timeout).
+    private func monacoEditorView(for tab: EditorTab) -> some View {
+        MonacoWebView(
+            text: Binding(
+                get: { tab.content },
+                set: { _ in }
+            ),
+            language: tab.language,
+            onTextChange: { newText in
+                fileStore.updateActiveTabContent(newText)
+                // v1.7: ketikan user menghapus banner + garis
+                // hijau. Echo dari apply sendiri diabaikan
+                // sekali (lihat suppressDecorationClearOnce).
+                if suppressDecorationClearOnce {
+                    suppressDecorationClearOnce = false
+                } else if aiBanner != nil {
+                    clearAIBanner()
+                }
+            },
+            onCursorChange: { line, col in
+                guard var t = fileStore.activeTab else { return }
+                t.cursorLine = line; t.cursorColumn = col
+                fileStore.activeTab = t
+            },
+            revealLine: fileStore.pendingJumpLine,
+            onRevealConsumed: { fileStore.pendingJumpLine = nil },
+            formatToken: formatToken,
+            onFormatConsumed: { formatToken = 0 },
+            onFormatResult: { status, message in handleFormatResult(status: status, message: message) },
+            goToLineToken: goToLineToken,
+            goToLineValue: goToLineValue,
+            onGoToLineConsumed: { goToLineToken = 0 },
+            changedLines: changedLines,
+            changedLinesToken: changedLinesToken,
+            onChangedLinesConsumed: { changedLinesToken = 0 },
+            onMarkersChange: { items in
+                monacoProblems = items
+                ProblemsStore.shared.update(from: allProblems)
+            },
+            suggestToken: suggestToken,
+            onSuggestConsumed: { suggestToken = 0 }
+        )
+        // v0.3.1: satu WKWebView per tab. Sebelumnya satu web view
+        // dipakai ulang untuk semua tab; saat ganti tab, konten
+        // tab baru kadang tidak ter-push dan editor tampak kosong
+        // (laporan Yoga: tab .xml terbuka tapi editor kosong).
+        // Trade-off: ganti tab me-reload Monaco (isi dari cache
+        // CDN/bundle, beberapa ratus ms), tapi isi tab dijamin benar.
+        .id(tab.id)
+        .background(editorSettings.uiTheme.editorBackground)
+    }
+
+    @ViewBuilder private var editorArea: some View {
         if let tab = fileStore.activeTab {
             if tab.isImage {
                 // v0.3.1: preview gambar, bukan Monaco.
@@ -274,54 +327,7 @@ struct EditorView: View {
                 VideoPreviewView(tab: tab)
             } else {
                 VStack(spacing: 0) {
-                    MonacoWebView(
-                        text: Binding(
-                            get: { tab.content },
-                            set: { _ in }
-                        ),
-                        language: tab.language,
-                        onTextChange: { newText in
-                            fileStore.updateActiveTabContent(newText)
-                            // v1.7: ketikan user menghapus banner + garis
-                            // hijau. Echo dari apply sendiri diabaikan
-                            // sekali (lihat suppressDecorationClearOnce).
-                            if suppressDecorationClearOnce {
-                                suppressDecorationClearOnce = false
-                            } else if aiBanner != nil {
-                                clearAIBanner()
-                            }
-                        },
-                        onCursorChange: { line, col in
-                            guard var t = fileStore.activeTab else { return }
-                            t.cursorLine = line; t.cursorColumn = col
-                            fileStore.activeTab = t
-                        },
-                        revealLine: fileStore.pendingJumpLine,
-                        onRevealConsumed: { fileStore.pendingJumpLine = nil },
-                        formatToken: formatToken,
-                        onFormatConsumed: { formatToken = 0 },
-                        onFormatResult: { status, message in handleFormatResult(status: status, message: message) },
-                        goToLineToken: goToLineToken,
-                        goToLineValue: goToLineValue,
-                        onGoToLineConsumed: { goToLineToken = 0 },
-                        changedLines: changedLines,
-                        changedLinesToken: changedLinesToken,
-                        onChangedLinesConsumed: { changedLinesToken = 0 },
-                        onMarkersChange: { items in
-                            monacoProblems = items
-                            ProblemsStore.shared.update(from: allProblems)
-                        },
-                        suggestToken: suggestToken,
-                        onSuggestConsumed: { suggestToken = 0 }
-                    )
-                    // v0.3.1: satu WKWebView per tab. Sebelumnya satu web view
-                    // dipakai ulang untuk semua tab; saat ganti tab, konten
-                    // tab baru kadang tidak ter-push dan editor tampak kosong
-                    // (laporan Yoga: tab .xml terbuka tapi editor kosong).
-                    // Trade-off: ganti tab me-reload Monaco (isi dari cache
-                    // CDN/bundle, beberapa ratus ms), tapi isi tab dijamin benar.
-                    .id(tab.id)
-                    .background(editorSettings.uiTheme.editorBackground)
+                    monacoEditorView(for: tab)
                     // Problems panel (v1.8): di bawah editor, di dalam
                     // kolom editor (bukan panel bawah ContentView —
                     // supaya state problems tetap di sini, dekat Monaco).
@@ -353,6 +359,81 @@ struct EditorView: View {
     }
 
     var body: some View {
+        editorContent
+        // Auto-apply / Diff Accept (v1.7): tampilkan banner Urungkan +
+        // tandai baris hijau di Monaco. Baris yang dihapus tidak bisa
+        // ditampilkan inline (sudah tidak ada di file baru) — jumlahnya
+        // tampil di banner (+N/−M).
+        .onReceive(NotificationCenter.default.publisher(for: .aiChangedLines)) { note in
+            guard let fileName = note.userInfo?["fileName"] as? String,
+                  let fileURL = note.userInfo?["fileURL"] as? URL,
+                  let added = note.userInfo?["added"] as? [Int],
+                  let addedCount = note.userInfo?["addedCount"] as? Int,
+                  let removedCount = note.userInfo?["removedCount"] as? Int else { return }
+            let banner = AIBanner(fileName: fileName, fileURL: fileURL,
+                                  addedCount: addedCount, removedCount: removedCount)
+            aiBanner = banner
+            changedLines = added
+            changedLinesToken += 1
+            suppressDecorationClearOnce = true
+            // Banner hilang sendiri setelah 10 detik (kalau masih banner
+            // yang sama — user mungkin sudah apply lagi).
+            Task {
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                if aiBanner?.id == banner.id { clearAIBanner() }
+            }
+        }
+        .onChange(of: findQuery) { _, _ in currentMatchIndex = 0 }
+        .onChange(of: fileStore.activeTabID) { _, _ in currentMatchIndex = 0 }
+        // Ganti tab = banner + garis hijau ikut hilang (decoration milik
+        // tab lama; MonacoWebView tab baru tidak punya decoration itu).
+        .onChange(of: fileStore.activeTabID) { _, _ in
+            if aiBanner != nil { clearAIBanner() }
+        }
+        // Ganti tab = markers tab lama tidak berlaku lagi; Monaco tab
+        // baru melaporkan ulang ~800ms setelah siap (lihat monaco.html).
+        .onChange(of: fileStore.activeTabID) { _, _ in
+            monacoProblems = []
+            ProblemsStore.shared.update(from: allProblems)
+        }
+        // TODO di file aktif berubah saat mengetik — StatusBar ikut
+        // update (angka error/warning dari ProblemsStore).
+        .onChange(of: fileStore.activeTab?.content) { _, _ in
+            ProblemsStore.shared.update(from: allProblems)
+        }
+        .sheet(isPresented: $showGoToLine) {
+            if let tab = fileStore.activeTab, !tab.isImage {
+                GoToLineView(lineCount: max(1, tab.content.components(separatedBy: "\n").count)) { line in
+                    goToLineValue = line
+                    goToLineToken += 1
+                }
+            }
+        }
+        .sheet(isPresented: $showGoToSymbol) {
+            if let tab = fileStore.activeTab, !tab.isImage {
+                GoToSymbolView(
+                    symbols: OutlineService.symbols(fileExtension: tab.file.fileExtension,
+                                                    content: tab.content)
+                ) { symbol in
+                    if let current = fileStore.activeTab {
+                        fileStore.openFileAtLine(current.file, line: symbol.line)
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showRename) {
+            if let tab = fileStore.activeTab, !tab.isImage, !tab.isVideo {
+                RenameFileView(currentName: tab.title) { newName in
+                    fileStore.renameItem(tab.file, to: newName)
+                }
+            }
+        }
+    }
+
+    /// Konten editor + handler notifikasi ringan (v1.8:
+    /// dipisah dari body — VStack + ~20 modifier dalam satu
+    /// ekspresi bikin compiler timeout; pelajaran v1.4.2).
+    private var editorContent: some View {
         VStack(spacing: 0) {
             // --- Breadcrumbs (A3): root > subfolder > ... > file ---
             if fileStore.activeTab != nil {
@@ -422,74 +503,7 @@ struct EditorView: View {
             showRename = true
             return .handled
         }
-        // Auto-apply / Diff Accept (v1.7): tampilkan banner Urungkan +
-        // tandai baris hijau di Monaco. Baris yang dihapus tidak bisa
-        // ditampilkan inline (sudah tidak ada di file baru) — jumlahnya
-        // tampil di banner (+N/−M).
-        .onReceive(NotificationCenter.default.publisher(for: .aiChangedLines)) { note in
-            guard let fileName = note.userInfo?["fileName"] as? String,
-                  let fileURL = note.userInfo?["fileURL"] as? URL,
-                  let added = note.userInfo?["added"] as? [Int],
-                  let addedCount = note.userInfo?["addedCount"] as? Int,
-                  let removedCount = note.userInfo?["removedCount"] as? Int else { return }
-            let banner = AIBanner(fileName: fileName, fileURL: fileURL,
-                                  addedCount: addedCount, removedCount: removedCount)
-            aiBanner = banner
-            changedLines = added
-            changedLinesToken += 1
-            suppressDecorationClearOnce = true
-            // Banner hilang sendiri setelah 10 detik (kalau masih banner
-            // yang sama — user mungkin sudah apply lagi).
-            Task {
-                try? await Task.sleep(nanoseconds: 10_000_000_000)
-                if aiBanner?.id == banner.id { clearAIBanner() }
-            }
-        }
-        .onChange(of: findQuery) { _, _ in currentMatchIndex = 0 }
-        .onChange(of: fileStore.activeTabID) { _, _ in currentMatchIndex = 0 }
-        // Ganti tab = banner + garis hijau ikut hilang (decoration milik
-        // tab lama; MonacoWebView tab baru tidak punya decoration itu).
-        .onChange(of: fileStore.activeTabID) { _, _ in
-            if aiBanner != nil { clearAIBanner() }
-        }
-        // Ganti tab = markers tab lama tidak berlaku lagi; Monaco tab
-        // baru melaporkan ulang ~800ms setelah siap (lihat monaco.html).
-        .onChange(of: fileStore.activeTabID) { _, _ in
-            monacoProblems = []
-            ProblemsStore.shared.update(from: allProblems)
-        }
-        // TODO di file aktif berubah saat mengetik — StatusBar ikut
-        // update (angka error/warning dari ProblemsStore).
-        .onChange(of: fileStore.activeTab?.content) { _, _ in
-            ProblemsStore.shared.update(from: allProblems)
-        }
-        .sheet(isPresented: $showGoToLine) {
-            if let tab = fileStore.activeTab, !tab.isImage {
-                GoToLineView(lineCount: max(1, tab.content.components(separatedBy: "\n").count)) { line in
-                    goToLineValue = line
-                    goToLineToken += 1
-                }
-            }
-        }
-        .sheet(isPresented: $showGoToSymbol) {
-            if let tab = fileStore.activeTab, !tab.isImage {
-                GoToSymbolView(
-                    symbols: OutlineService.symbols(fileExtension: tab.file.fileExtension,
-                                                    content: tab.content)
-                ) { symbol in
-                    if let current = fileStore.activeTab {
-                        fileStore.openFileAtLine(current.file, line: symbol.line)
-                    }
-                }
-            }
-        }
-        .sheet(isPresented: $showRename) {
-            if let tab = fileStore.activeTab, !tab.isImage, !tab.isVideo {
-                RenameFileView(currentName: tab.title) { newName in
-                    fileStore.renameItem(tab.file, to: newName)
-                }
-            }
-        }
+    }
     }
 
     // MARK: - Banner auto-apply AI (v1.7)

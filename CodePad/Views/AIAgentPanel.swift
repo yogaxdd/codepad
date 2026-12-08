@@ -104,7 +104,7 @@ struct AIAgentPanel: View {
 
     /// Header panel AI (v1.8: diekstrak dari body — body terlalu besar
     /// untuk type-checker; pelajaran v1.4.2).
-    private var headerBar: some View {
+    @ViewBuilder private var headerBar: some View {
         HStack {
             Image(systemName: "sparkles").foregroundColor(.yellow)
             Text("AI AGENT").font(.system(size: 11)).foregroundColor(Color(white: 0.75)).tracking(0.5)
@@ -138,7 +138,7 @@ struct AIAgentPanel: View {
 
     /// Pesan / empty state (v1.8: diekstrak dari body — body terlalu besar
     /// untuk type-checker; pelajaran v1.4.2).
-    private var messagesSection: some View {
+    @ViewBuilder private var messagesSection: some View {
         if messages.isEmpty {
             VStack(spacing: 16) {
                 Spacer()
@@ -216,7 +216,7 @@ struct AIAgentPanel: View {
 
     /// Tombol Apply/Copy/Diff jawaban terakhir (v1.8: diekstrak dari body — body terlalu besar
     /// untuk type-checker; pelajaran v1.4.2).
-    private var lastAssistantActions: some View {
+    @ViewBuilder private var lastAssistantActions: some View {
         if let lastAI = messages.last(where: { $0.role == "assistant" }) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
@@ -266,7 +266,7 @@ struct AIAgentPanel: View {
 
     /// Composer: chip lampiran + / commands + input + model picker (v1.8: diekstrak dari body — body terlalu besar
     /// untuk type-checker; pelajaran v1.4.2).
-    private var composerSection: some View {
+    @ViewBuilder private var composerSection: some View {
         VStack(spacing: 8) {
             // v1.0 D13 — chip file yang dilampirkan (@-mention), di
             // atas composer. X menghapus lampiran itu dari pesan.
