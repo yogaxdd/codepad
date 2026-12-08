@@ -498,7 +498,11 @@ struct EditorView: View {
         }
         // F2 (v1.8): keyboard eksternal — buka sheet Rename untuk file
         // aktif. .onKeyPress butuh iOS 17+ (deployment target 17.0).
-        .onKeyPress(.f2) {
+        // KeyEquivalent TIDAK punya .f2 di SDK Xcode 16 — F2 ditulis
+        // sebagai karakter Unicode private-use U+F702 (kode yang sama
+        // dipakai UIKeyCommand / NSF2FunctionKey). Kalau di iPad tidak
+        // ke-trigger, Rename tetap bisa lewat menu File / Command Palette.
+        .onKeyPress(KeyEquivalent("\u{F702}")) {
             guard let tab = fileStore.activeTab, !tab.isImage, !tab.isVideo else { return .ignored }
             showRename = true
             return .handled

@@ -448,18 +448,9 @@ struct AIAgentPanel: View {
         // v1.8 — drag & drop file dari Explorer (atau Files app) ke
         // panel AI: file teks jadi lampiran (@-mention). Lihat
         // attachDroppedFile untuk aturan (maks 3, tanpa folder/gambar).
-        .onDrop(of: [.fileURL]) { providers in
-            var handled = false
-            for provider in providers {
-                guard provider.canLoadObject(ofClass: NSURL.self) else { continue }
-                handled = true
-                _ = provider.loadObject(ofClass: NSURL.self) { url, _ in
-                    guard let url = url as URL? else { return }
-                    DispatchQueue.main.async { self.attachDroppedFile(url) }
-                }
-            }
-            return handled
-        }
+        .onDrop(of: [.fileURL], delegate: FileDropDelegate { url in
+            DispatchQueue.main.async { self.attachDroppedFile(url) }
+        })
         // v1.0 D11 — muat riwayat sekali saat panel pertama muncul.
         // .task di sini, bukan di init View (init bisa dipanggil ulang
         // oleh SwiftUI dan menimpa percakapan yang sedang berjalan).
@@ -791,6 +782,26 @@ struct AIAgentPanel: View {
     /// Drag & drop file ke panel AI (v1.8): file teks jadi lampiran
     /// (@-mention) seperti tombol +. Maks 3 file, duplikat diabaikan.
     /// Folder / gambar / video ditolak dengan pesan jujur (bukan diam).
+    /// DropDelegate drag & drop file ke panel AI (v1.8). Dipakai
+    /// .onDrop(of:delegate:) eksplisit — bentuk trailing-closure
+    /// .onDrop(of:) { ... } ambigu dengan overload delegate dan gagal
+    /// compile ("trailing closure passed to parameter of type
+    /// 'any DropDelegate'"). Aturan file sama seperti attachDroppedFile
+    /// (maks 3 lampiran, teks saja, tanpa folder/gambar).
+    private struct FileDropDelegate: DropDelegate {
+        var onDropFile: (URL) -> Void
+
+        func performDrop(info: DropInfo) -> Bool {
+            guard let provider = info.itemProviders(for: [.fileURL]).first,
+                  provider.canLoadObject(ofClass: NSURL.self) else { return false }
+            _ = provider.loadObject(ofClass: NSURL.self) { url, _ in
+                guard let url = url as URL? else { return }
+                DispatchQueue.main.async { self.onDropFile(url) }
+            }
+            return true
+        }
+    }
+
     private func attachDroppedFile(_ url: URL) {
         guard !url.hasDirectoryPath else {
             errorText = "Folder tidak bisa dilampirkan — drop file-nya langsung."
