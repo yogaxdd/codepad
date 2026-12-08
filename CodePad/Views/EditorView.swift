@@ -504,7 +504,6 @@ struct EditorView: View {
             return .handled
         }
     }
-    }
 
     // MARK: - Banner auto-apply AI (v1.7)
 
