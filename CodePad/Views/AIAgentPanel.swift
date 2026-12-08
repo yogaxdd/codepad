@@ -794,8 +794,12 @@ struct AIAgentPanel: View {
         func performDrop(info: DropInfo) -> Bool {
             guard let provider = info.itemProviders(for: [.fileURL]).first,
                   provider.canLoadObject(ofClass: NSURL.self) else { return false }
-            _ = provider.loadObject(ofClass: NSURL.self) { url, _ in
-                guard let url = url as URL? else { return }
+            // loadItem (bukan loadObject): completion-nya NSSecureCoding?
+            // yang di-cast ke NSURL — loadObject menginfer T sebagai
+            // (any NSItemProviderReading)? dan cast ke URL? gagal compile.
+            _ = provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                guard let nsurl = item as? NSURL else { return }
+                let url = nsurl as URL
                 DispatchQueue.main.async { self.onDropFile(url) }
             }
             return true
