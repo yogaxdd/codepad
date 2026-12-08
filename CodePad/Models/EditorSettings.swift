@@ -55,6 +55,22 @@ final class EditorSettings: ObservableObject {
     @Published var formatOnSave: Bool {
         didSet { UserDefaults.standard.set(formatOnSave, forKey: "codepad.editor.formatOnSave") }
     }
+    /// IntelliSense (v1.8): saran kode otomatis Monaco (quickSuggestions
+    /// + suggestOnTriggerCharacters). Default ON — Monaco bawaan
+    /// (JS/TS/JSON/HTML/CSS) yang memberi saran; bahasa lain (Swift,
+    /// Python) tetap tidak punya saran dari Monaco, toggle ini tidak
+    /// mengubah itu. OFF = ketik tanpa popup saran.
+    @Published var intelliSense: Bool {
+        didSet { UserDefaults.standard.set(intelliSense, forKey: "codepad.editor.intelliSense") }
+    }
+
+    /// Zoom font (v1.8): naik/turun 1pt dalam 12...18 (clamp ada di
+    /// didSet fontSize), reset ke 14. Dipakai Cmd+= / Cmd+- / Cmd+0
+    /// (menu View + Command Palette). Sama seperti picker ukuran font
+    /// di Settings — satu sumber, jadi nilainya selalu sinkron.
+    func zoomIn() { fontSize += 1 }
+    func zoomOut() { fontSize -= 1 }
+    func resetZoom() { fontSize = 14 }
 
     private init() {
         let defaults = UserDefaults.standard
@@ -71,5 +87,7 @@ final class EditorSettings: ObservableObject {
         self.themeId = Self.supportedThemes.contains(storedTheme) ? storedTheme : Self.defaultTheme
         self.formatOnSave = defaults.object(forKey: "codepad.editor.formatOnSave") == nil
             ? false : defaults.bool(forKey: "codepad.editor.formatOnSave")
+        self.intelliSense = defaults.object(forKey: "codepad.editor.intelliSense") == nil
+            ? true : defaults.bool(forKey: "codepad.editor.intelliSense")
     }
 }

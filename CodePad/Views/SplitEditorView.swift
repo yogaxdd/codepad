@@ -99,6 +99,18 @@ struct SplitEditorView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(editorSettings.uiTheme.editorBackground)
+                } else if tab.isVideo {
+                    // v1.8: sama seperti gambar — video tidak diputar di
+                    // kolom split (satu AVPlayer aktif cukup); buka di kiri.
+                    VStack(spacing: 8) {
+                        Image(systemName: "film").font(.system(size: 32)).foregroundColor(Color(white: 0.4))
+                        Text("Preview video tidak didukung di kolom split.")
+                            .font(.system(size: 13)).foregroundColor(.white)
+                        Text("Buka \(tab.title) di kolom kiri untuk memutar videonya.")
+                            .font(.system(size: 12)).foregroundColor(Color(white: 0.6))
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(editorSettings.uiTheme.editorBackground)
                 } else {
                     MonacoWebView(
                         text: Binding(

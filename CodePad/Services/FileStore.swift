@@ -10,6 +10,14 @@ struct RecentFolder: Identifiable, Codable, Hashable {
     let path: String
 }
 
+/// Satu entri file di daftar Recent (v1.8, Ctrl+R). Sama seperti
+/// RecentFolder: hanya nama + path string (bukan bookmark).
+struct RecentFile: Identifiable, Codable, Hashable {
+    var id: String { path }
+    let name: String
+    let path: String
+}
+
 /// Local file system for CodePad v0.2.
 /// Root default = app sandbox Documents folder, TAPI bisa diganti lewat
 /// "Open Folder…" — folder apa pun yang dipilih pengguna dari Files app
@@ -59,6 +67,9 @@ final class FileStore: ObservableObject {
 
     /// Folder terakhir yang dibuka (B8) — max 5, terbaru di depan.
     @Published var recentFolders: [RecentFolder] = []
+    /// File terakhir yang dibuka (v1.8, Ctrl+R) — max 10, terbaru
+    /// di depan. Dicatat di openFile (teks, gambar, video).
+    @Published var recentFiles: [RecentFile] = []
 
     /// Satu snapshot isi file (v1.4, File History). Dibuat SEBELUM Diff
     /// Accept / Apply AI, supaya perubahan AI selalu bisa dikembalikan.
@@ -86,8 +97,10 @@ final class FileStore: ObservableObject {
 
     private static let bookmarkKey = "codepad.folderBookmark"
     private static let recentFoldersKey = "codepad.recentFolders"
+    private static let recentFilesKey = "codepad.recentFiles"
     private static let openTabsKey = "codepad.openTabs"
     private static let maxRecentFolders = 5
+    private static let maxRecentFiles = 10
     /// Kedalaman maksimum tree Explorer — melindungi dari folder yang
     /// sangat dalam / symlink loop yang bikin UI freeze.
     private static let maxTreeDepth = 8
@@ -109,6 +122,7 @@ final class FileStore: ObservableObject {
         }
         self.rootURL = Self.documentsURL
         loadRecentFolders()
+        loadRecentFiles()
         // Coba pulihkan folder yang terakhir dibuka (bookmark).
         // Kalau gagal / tidak ada bookmark → fallback ke Documents.
         if !restoreOpenedFolder() {
@@ -275,7 +289,7 @@ final class FileStore: ObservableObject {
     }
 
     private func saveAllDirtyTabs() {
-        for var tab in openTabs where tab.isDirty && !tab.isImage {
+        for var tab in openTabs where tab.isDirty && !tab.isImage && !tab.isVideo {
             // writeTabContent menangani fallback copy untuk tab single-file
             // yang aksesnya sudah habis (B6).
             if writeTabContent(tab) {
@@ -369,6 +383,7 @@ final class FileStore: ObservableObject {
     func openFile(_ item: FileItem) {
         if let existing = openTabs.first(where: { $0.file.url == item.url }) {
             activeTabID = existing.id
+            recordRecentFile(url: item.url)
             return
         }
         // v0.3.1: gambar dibuka sebagai preview, BUKAN dipaksa jadi teks.
@@ -382,8 +397,25 @@ final class FileStore: ObservableObject {
                 tab.fileSize = size
                 openTabs.append(tab)
                 activeTabID = tab.id
+                recordRecentFile(url: item.url)
             } else {
                 lastError = "Tidak bisa membaca gambar \(item.name) (file kosong / belum ter-download dari iCloud)."
+            }
+            return
+        }
+        // v1.8: video (MP4/MOV/M4V) dibuka sebagai preview AVPlayer,
+        // BUKAN dipaksa jadi teks — sama seperti gambar di atas.
+        if item.isVideo {
+            let size = (try? FileManager.default.attributesOfItem(atPath: item.url.path)[.size] as? Int64) ?? 0
+            if size > 0 {
+                var tab = EditorTab(file: item, content: "")
+                tab.isVideo = true
+                tab.fileSize = size
+                openTabs.append(tab)
+                activeTabID = tab.id
+                recordRecentFile(url: item.url)
+            } else {
+                lastError = "Tidak bisa membaca video \(item.name) (file kosong / belum ter-download dari iCloud)."
             }
             return
         }
@@ -392,6 +424,7 @@ final class FileStore: ObservableObject {
             let tab = EditorTab(file: item, content: content)
             openTabs.append(tab)
             activeTabID = tab.id
+            recordRecentFile(url: item.url)
             persistOpenTabs()
         } catch {
             // Fallback: teks non-UTF-8 (mis. Latin-1) tanpa byte NUL.
@@ -401,6 +434,7 @@ final class FileStore: ObservableObject {
                 let tab = EditorTab(file: item, content: content)
                 openTabs.append(tab)
                 activeTabID = tab.id
+                recordRecentFile(url: item.url)
                 persistOpenTabs()
                 return
             }
@@ -424,8 +458,9 @@ final class FileStore: ObservableObject {
     /// id) dan ketikan hilang — close selalu menulis langsung.
     func saveTab(_ tab: EditorTab, allowFormatDelay: Bool = true) {
         // v0.3.1: tab gambar tidak pernah disimpan sebagai teks — content-nya
-        // kosong, menimpanya akan menghapus file gambar.
-        guard !tab.isImage else { return }
+        // kosong, menimpanya akan menghapus file gambar. v1.8: sama
+        // untuk tab video (content kosong, file video tidak boleh tertimpa).
+        guard !tab.isImage && !tab.isVideo else { return }
         guard openTabs.contains(where: { $0.id == tab.id }) else { return }
         if allowFormatDelay && EditorSettings.shared.formatOnSave && tab.id == activeTabID {
             NotificationCenter.default.post(name: .formatBeforeSave, object: nil)
@@ -457,6 +492,16 @@ final class FileStore: ObservableObject {
 
     /// Cmd+S handler — called from ContentView keyboard shortcut.
     func saveActiveTabCommand() { saveActiveTab() }
+
+    /// Save All (v1.8, Cmd+Shift+S): simpan SEMUA tab teks yang dirty.
+    /// Tulis langsung (tanpa tunda format) — jalur tunda format hanya
+    /// untuk tab aktif; tab lain tidak punya Monaco untuk diformat.
+    /// Tab gambar/video dilewati (saveTab menolaknya).
+    func saveAllTabs() {
+        for tab in openTabs where tab.isDirty {
+            saveTab(tab, allowFormatDelay: false)
+        }
+    }
 
     /// AI Diff (v0.4): terapkan hasil AI ke tab aktif — ganti SELURUH isi
     /// tab dengan konten baru, tandai dirty, picu auto-save (kalau ON).
@@ -853,7 +898,8 @@ final class FileStore: ObservableObject {
                 // dan pindahkan activeTabID kalau tab lama sedang aktif.
                 let wasActive = activeTabID == old.id
                 let newTab = EditorTab(file: newItem, content: old.content,
-                                       isImage: old.isImage, fileSize: old.fileSize,
+                                       isImage: old.isImage, isVideo: old.isVideo,
+                                       fileSize: old.fileSize,
                                        isDirty: old.isDirty,
                                        cursorLine: old.cursorLine,
                                        cursorColumn: old.cursorColumn)
@@ -902,6 +948,38 @@ final class FileStore: ObservableObject {
         guard let data = UserDefaults.standard.data(forKey: Self.recentFoldersKey),
               let decoded = try? JSONDecoder().decode([RecentFolder].self, from: data) else { return }
         recentFolders = decoded
+    }
+
+    /// File terakhir yang dibuka (v1.8, Ctrl+R) — muat dari UserDefaults.
+    private func loadRecentFiles() {
+        guard let data = UserDefaults.standard.data(forKey: Self.recentFilesKey),
+              let decoded = try? JSONDecoder().decode([RecentFile].self, from: data) else { return }
+        recentFiles = decoded
+    }
+
+    /// Catat file ke Recent: terbaru di depan, dedup per path, max 10.
+    /// Dipanggil openFile (teks, gambar, video) — termasuk saat file
+    /// yang sudah terbuka diaktifkan lagi.
+    private func recordRecentFile(url: URL) {
+        let path = url.standardizedFileURL.path
+        let name = url.lastPathComponent
+        recentFiles.removeAll { $0.path == path }
+        recentFiles.insert(RecentFile(name: name, path: path), at: 0)
+        if recentFiles.count > Self.maxRecentFiles {
+            recentFiles = Array(recentFiles.prefix(Self.maxRecentFiles))
+        }
+        if let data = try? JSONEncoder().encode(recentFiles) {
+            UserDefaults.standard.set(data, forKey: Self.recentFilesKey)
+        }
+    }
+
+    /// Hapus daftar Recent (file + folder) — dipakai tombol "Bersihkan"
+    /// di sheet Recent. UserDefaults ikut dihapus supaya tidak muncul lagi.
+    func clearRecent() {
+        recentFiles = []
+        recentFolders = []
+        UserDefaults.standard.removeObject(forKey: Self.recentFilesKey)
+        UserDefaults.standard.removeObject(forKey: Self.recentFoldersKey)
     }
 
     /// Catat folder ke Recent: terbaru di depan, dedup per path, max 5.
@@ -981,7 +1059,7 @@ final class FileStore: ObservableObject {
     private func persistOpenTabs() {
         let rootPath = rootURL.standardizedFileURL.path
         let paths = openTabs
-            .filter { !$0.isImage && $0.file.url.standardizedFileURL.path.hasPrefix(rootPath + "/") }
+            .filter { !$0.isImage && !$0.isVideo && $0.file.url.standardizedFileURL.path.hasPrefix(rootPath + "/") }
             .map { $0.file.url.path }
         UserDefaults.standard.set(paths, forKey: Self.openTabsKey)
     }
@@ -998,8 +1076,8 @@ final class FileStore: ObservableObject {
                   FileManager.default.fileExists(atPath: url.path) else { continue }
             let item = FileItem(url: url, name: url.lastPathComponent,
                                 isDirectory: false, children: nil)
-            // Lewati diam-diam: gambar dan file biner (byte NUL di awal).
-            guard !item.isImage else { continue }
+            // Lewati diam-diam: gambar, video, dan file biner (byte NUL di awal).
+            guard !item.isImage && !item.isVideo else { continue }
             if let data = try? Data(contentsOf: url),
                data.prefix(8192).contains(0) { continue }
             openFile(item)

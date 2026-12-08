@@ -9,6 +9,9 @@ struct EditorTab: Identifiable, Hashable {
     /// v0.3.1: tab preview gambar — content kosong, tidak pernah disimpan
     /// sebagai teks (saveTab menolak tab gambar, supaya file tidak tertimpa).
     var isImage: Bool = false
+    /// v1.8: tab preview video (MP4/MOV/M4V) — sama seperti tab gambar:
+    /// content kosong, tidak pernah disimpan sebagai teks.
+    var isVideo: Bool = false
     /// Ukuran file saat dibuka (byte), ditampilkan di header preview gambar.
     var fileSize: Int64 = 0
     var isDirty: Bool = false

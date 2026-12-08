@@ -106,6 +106,75 @@ struct CommandPalette: View {
                 action: { [self] in fileStore.saveActiveTab(); isPresented = false }
             ),
             PaletteCommand(
+                id: "saveall", title: "Simpan SEMUA file (Cmd+Shift+S)",
+                icon: "square.and.arrow.down.on.square", keywords: "save all simpan semua",
+                action: { [self] in fileStore.saveAllTabs(); isPresented = false }
+            ),
+            PaletteCommand(
+                id: "rename", title: "Rename File Aktif (F2)",
+                icon: "pencil", keywords: "rename ganti nama file",
+                action: {
+                    NotificationCenter.default.post(name: .showRenameFile, object: nil)
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "recent", title: "Open Recent… (Cmd+R)",
+                icon: "clock", keywords: "recent terakhir dibuka riwayat",
+                action: {
+                    NotificationCenter.default.post(name: .showRecent, object: nil)
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "intellisense", title: "Toggle IntelliSense — \(EditorSettings.shared.intelliSense ? "ON" : "OFF")",
+                icon: "text.cursor", keywords: "intellisense saran kode autocomplete suggest",
+                action: { [self] in
+                    EditorSettings.shared.intelliSense.toggle()
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "triggersuggest", title: "Trigger Suggest — tampilkan saran IntelliSense",
+                icon: "lightbulb", keywords: "suggest saran intellisense popup kode",
+                action: {
+                    NotificationCenter.default.post(name: .triggerSuggest, object: nil)
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "problems", title: "Toggle Problems — masalah file aktif",
+                icon: "exclamationmark.circle", keywords: "problems masalah error warning diagnostic",
+                action: {
+                    NotificationCenter.default.post(name: .toggleProblems, object: nil)
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "zoomin", title: "Zoom In — perbesar font (Cmd+=)",
+                icon: "plus.magnifyingglass", keywords: "zoom in perbesar font besar",
+                action: { [self] in
+                    EditorSettings.shared.zoomIn()
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "zoomout", title: "Zoom Out — perkecil font (Cmd+-)",
+                icon: "minus.magnifyingglass", keywords: "zoom out perkecil font kecil",
+                action: { [self] in
+                    EditorSettings.shared.zoomOut()
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
+                id: "zoomreset", title: "Reset Zoom — font kembali 14 (Cmd+0)",
+                icon: "arrow.counterclockwise", keywords: "zoom reset font normal 14",
+                action: { [self] in
+                    EditorSettings.shared.resetZoom()
+                    isPresented = false
+                }
+            ),
+            PaletteCommand(
                 id: "settings", title: "Buka Settings 9router (Cmd+,)",
                 icon: "gearshape", keywords: "settings pengaturan",
                 action: {
@@ -357,6 +426,37 @@ struct CommandPalette: View {
                             if visibleCommands.isEmpty {
                                 Text("Tidak ada perintah yang cocok.")
                                     .font(.system(size: 12)).foregroundColor(Color(white: 0.55)).padding(12)
+                            }
+                        }
+                        // v1.8 — seksi Recent saat query kosong: file
+                        // terakhir dibuka (maks 5), tap = buka. Sama
+                        // seperti sheet Recent (Cmd+R), tapi tanpa sheet.
+                        if query.isEmpty, !fileStore.recentFiles.isEmpty {
+                            Divider().background(Color(white: 0.2))
+                            Text("RECENT")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(Color(white: 0.5))
+                                .padding(.horizontal, 12)
+                                .padding(.top, 8)
+                            ForEach(fileStore.recentFiles.prefix(5)) { recent in
+                                Button {
+                                    let item = FileItem(url: URL(fileURLWithPath: recent.path),
+                                                        name: recent.name,
+                                                        isDirectory: false, children: nil)
+                                    fileStore.openFile(item)
+                                    isPresented = false
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: "clock").font(.system(size: 11)).foregroundColor(Color(white: 0.5))
+                                        Text(recent.name).font(.system(size: 13)).foregroundColor(.white)
+                                        Spacer()
+                                        Text(URL(fileURLWithPath: recent.path).deletingLastPathComponent().lastPathComponent)
+                                            .font(.system(size: 11)).foregroundColor(Color(white: 0.5))
+                                    }
+                                    .padding(.horizontal, 12).padding(.vertical, 8)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                         ForEach(Array(filteredFiles.prefix(20).enumerated()), id: \.element.id) { idx, file in

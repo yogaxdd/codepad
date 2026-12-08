@@ -96,14 +96,29 @@
   };
   // Editor settings (v1.0): dipanggil Swift setiap kali EditorSettings
   // berubah. Kalau editor belum siap, simpan dan terapkan saat ready.
+  // v1.8: intelliSense (default ON kalau key tidak ada) — saran kode
+  // otomatis Monaco: quickSuggestions + suggestOnTriggerCharacters.
+  // OFF = ketik tanpa popup saran. Hanya berlaku untuk bahasa yang
+  // punya language service bawaan Monaco (JS/TS/JSON/HTML/CSS).
   window.setEditorOptions = function (opts) {
     if (!editor) { pendingOptions = opts; return; }
+    var sense = opts.intelliSense !== false;
     editor.updateOptions({
       wordWrap: opts.wordWrap ? 'on' : 'off',
       minimap: { enabled: !!opts.minimap },
-      fontSize: opts.fontSize || 14
+      fontSize: opts.fontSize || 14,
+      quickSuggestions: sense,
+      suggestOnTriggerCharacters: sense
     });
     if (opts.theme) monaco.editor.setTheme(opts.theme);
+  };
+  // IntelliSense manual (v1.8): paksa popup saran muncul di posisi
+  // kursor (dipakai Command Palette "Trigger Suggest"). Monaco bawaan
+  // sudah menampilkan saran otomatis saat mengetik kalau intelliSense ON.
+  window.triggerSuggest = function () {
+    if (!editor) return;
+    editor.focus();
+    editor.trigger('codepad', 'editor.action.triggerSuggest', {});
   };
   window.setEditorTheme = function (themeId) {
     if (!editor) {
@@ -159,6 +174,28 @@
       if (!editor) return;
       changeDecorationIds = editor.deltaDecorations(changeDecorationIds, []);
     } catch (e) {}
+  };
+
+  // Problems panel (v1.8): laporkan diagnostics Monaco ke Swift.
+  // MarkerSeverity: Hint=1, Info=2, Warning=4, Error=8. Hanya bahasa
+  // dengan language service bawaan (JS/TS/JSON/HTML/CSS) yang punya
+  // marker; bahasa lain (Swift, Python) = daftar kosong, dan itu
+  // dilaporkan jujur sebagai "tidak ada masalah" (bukan error).
+  window.reportMarkers = function () {
+    try {
+      if (!editor) return;
+      var markers = monaco.editor.getModelMarkers({ resource: editor.getModel().uri });
+      var out = markers.map(function (m) {
+        return {
+          severity: m.severity === 8 ? 'error' : (m.severity === 4 ? 'warning' : 'info'),
+          message: m.message || '',
+          line: m.startLineNumber || 1,
+          column: m.startColumn || 1,
+          code: (typeof m.code === 'string') ? m.code : (m.code && m.code.value ? String(m.code.value) : '')
+        };
+      });
+      post('markersChanged', { problems: out });
+    } catch (e) { /* markers gagal = panel kosong, jangan crash editor */ }
   };
 
   require.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs' } });
@@ -280,6 +317,12 @@
     editor.onDidChangeCursorPosition(function (e) {
       post('cursor', { line: e.position.lineNumber, column: e.position.column });
     });
+    // Problems panel (v1.8): markers berubah (ketik / ganti bahasa /
+    // language service selesai cek) → laporkan ke Swift. Sekali juga
+    // 800ms setelah editor dibuat — TS service butuh waktu untuk
+    // menghitung marker pertama.
+    monaco.editor.onDidChangeMarkers(function () { window.reportMarkers(); });
+    setTimeout(function () { window.reportMarkers(); }, 800);
     post('ready', {});
   }, function (err) {
     document.getElementById('editor').style.display = 'none';

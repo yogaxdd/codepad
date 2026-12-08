@@ -19,6 +19,12 @@ struct FileItem: Identifiable, Hashable {
     ]
     var isImage: Bool { !isDirectory && Self.imageExtensions.contains(fileExtension) }
 
+    /// v1.8: ekstensi video yang dibuka sebagai preview AVPlayer,
+    /// BUKAN teks. webm sengaja TIDAK masuk — AVPlayer iOS tidak bisa
+    /// memutar WebM; file .webm tetap dibuka sebagai teks/biner.
+    static let videoExtensions: Set<String> = ["mp4", "mov", "m4v"]
+    var isVideo: Bool { !isDirectory && Self.videoExtensions.contains(fileExtension) }
+
     /// SF Symbol untuk file ini (v1.6: didelegasikan ke FileIcon —
     /// mapping lengkap 20+ ekstensi + nama khusus ada di sana).
     var iconName: String {

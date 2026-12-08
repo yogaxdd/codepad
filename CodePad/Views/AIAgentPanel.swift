@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// AI Agent panel (right side, toggle via sparkles icon).
 /// Talks to 9router via its OpenAI-compatible /v1/chat/completions endpoint.
@@ -48,6 +49,46 @@ struct AIAgentPanel: View {
     @State private var attachedFiles: [FileItem] = []
     @State private var showFilePicker = false
     @State private var fileFilter = ""
+    // v1.8 — perintah "/" (slash commands): daftar perintah yang
+    // muncul saat input diawali "/"; tap/Enter = kirim prompt lengkap.
+    @State private var slashSelectedIndex = 0
+
+    /// Perintah "/" (v1.8): kata kunci, deskripsi, dan prompt lengkap
+    /// yang dikirim (prompt selalu menyertakan file aktif sebagai
+    /// konteks kalau toggle "Sertakan file aktif" ON — sama seperti
+    /// pesan biasa).
+    private static let slashCommands: [(command: String, description: String, prompt: String)] = [
+        ("/fix", "Perbaiki bug di file ini", "Perbaiki bug di file ini. Kalau ada yang diubah, kembalikan SELURUH isi file baru dalam SATU blok kode."),
+        ("/explain", "Jelaskan file ini", "Jelaskan file ini: apa fungsinya, bagaimana alurnya, dan bagian mana yang penting."),
+        ("/test", "Buatkan unit test untuk file ini", "Buatkan unit test untuk file ini dalam SATU blok kode berisi seluruh isi file test baru."),
+        ("/doc", "Buatkan dokumentasi untuk file ini", "Buatkan dokumentasi untuk file ini (fungsi, parameter, contoh pemakaian) dalam Bahasa Indonesia."),
+        ("/refactor", "Refactor file ini supaya lebih rapi", "Refactor file ini supaya lebih rapi dan mudah dibaca tanpa mengubah perilakunya. Kembalikan SELURUH isi file baru dalam SATU blok kode."),
+        ("/optimize", "Optimalkan performa file ini", "Optimalkan performa file ini. Kembalikan SELURUH isi file baru dalam SATU blok kode kalau ada yang diubah."),
+    ]
+
+    /// Sapaan berdasarkan jam (v1.8) — empty state tidak lagi
+    /// "Welcome back" generik.
+    private var greeting: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 4..<11: return "Selamat pagi"
+        case 11..<15: return "Selamat siang"
+        case 15..<19: return "Selamat sore"
+        default: return "Selamat malam"
+        }
+    }
+
+    /// Perintah "/" yang cocok dengan ketikan setelah "/" (v1.8).
+    /// Kosong kalau input tidak diawali "/" atau sedang loading.
+    private var slashSuggestions: [(command: String, description: String, prompt: String)] {
+        guard input.hasPrefix("/"), !isLoading else { return [] }
+        let typed = String(input.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
+        if typed.isEmpty { return Self.slashCommands }
+        return Self.slashCommands.filter {
+            $0.command.localizedCaseInsensitiveContains("/" + typed)
+                || $0.description.localizedCaseInsensitiveContains(typed)
+        }
+    }
 
     /// UserDefaults key riwayat chat (hanya role + text, TIDAK ada API key
     /// dan TIDAK ada system prompt di sini).
@@ -125,7 +166,7 @@ struct AIAgentPanel: View {
                     Spacer()
                     Image(systemName: "sparkles")
                         .font(.system(size: 36)).foregroundColor(Color(white: 0.25))
-                    Text("Welcome back, Yoga. Where should we pick up?")
+                    Text("\(greeting), Yoga. Mau lanjut apa hari ini?")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(.white)
                         .multilineTextAlignment(.center)
@@ -267,6 +308,40 @@ struct AIAgentPanel: View {
                         }
                     }
                 }
+                // v1.8 — daftar perintah "/" di atas composer. Tap =
+                // kirim prompt lengkap perintah itu (teks setelah perintah
+                // ikut ditambahkan). Enter = jalankan perintah pertama.
+                if !slashSuggestions.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(slashSuggestions.enumerated()), id: \.element.command) { idx, cmd in
+                            Button { runSlashCommand(cmd) } label: {
+                                HStack(spacing: 8) {
+                                    Text(cmd.command)
+                                        .font(.system(size: 13, weight: .bold, design: .monospaced))
+                                        .foregroundColor(.yellow)
+                                    Text(cmd.description)
+                                        .font(.system(size: 12))
+                                        .foregroundColor(Color(white: 0.8))
+                                    Spacer()
+                                    if idx == 0 {
+                                        Text("Enter ↵")
+                                            .font(.system(size: 10))
+                                            .foregroundColor(Color(white: 0.45))
+                                    }
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(idx == slashSelectedIndex ? Color(white: 0.15) : Color.clear)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isLoading)
+                        }
+                    }
+                    .background(editorSettings.uiTheme.inputBackground)
+                    .cornerRadius(12)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(white: 0.2), lineWidth: 1))
+                }
                 HStack(spacing: 8) {
                     // v1.0 D13 — tombol + membuka sheet picker file dari
                     // folder aktif (bukan lagi menyisipkan "@" mentah).
@@ -279,12 +354,12 @@ struct AIAgentPanel: View {
                     .help(attachedFiles.count >= Self.maxAttachedFiles
                           ? "Maksimal \(Self.maxAttachedFiles) file terlampir"
                           : "Lampirkan file (@-mention)")
-                    TextField("Ask anything, @ to mention, / for actions", text: $input, onCommit: send)
+                    TextField("Ask anything, @ to mention, / for actions", text: $input, onCommit: handleComposerSubmit)
                         .font(.system(size: 13))
                         .autocorrectionDisabled(true)
                         .textInputAutocapitalization(.never)
                         .disabled(isLoading)
-                    Button(action: send) {
+                    Button(action: handleComposerSubmit) {
                         Image(systemName: "arrow.up")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(.white)
@@ -346,6 +421,21 @@ struct AIAgentPanel: View {
         }
         .frame(width: 320)
         .background(editorSettings.uiTheme.panelBackground)
+        // v1.8 — drag & drop file dari Explorer (atau Files app) ke
+        // panel AI: file teks jadi lampiran (@-mention). Lihat
+        // attachDroppedFile untuk aturan (maks 3, tanpa folder/gambar).
+        .onDrop(of: [.fileURL]) { providers in
+            var handled = false
+            for provider in providers {
+                guard provider.canLoadObject(ofClass: NSURL.self) else { continue }
+                handled = true
+                _ = provider.loadObject(ofClass: NSURL.self) { url, _ in
+                    guard let url = url as URL? else { return }
+                    DispatchQueue.main.async { self.attachDroppedFile(url) }
+                }
+            }
+            return handled
+        }
         // v1.0 D11 — muat riwayat sekali saat panel pertama muncul.
         // .task di sini, bukan di init View (init bisa dipanggil ulang
         // oleh SwiftUI dan menimpa percakapan yang sedang berjalan).
@@ -647,6 +737,62 @@ struct AIAgentPanel: View {
             }
         }
         return found
+    }
+
+    // MARK: - v1.8: perintah "/" + drag & drop file
+
+    /// Enter / tombol kirim di composer (v1.8): kalau input diawali "/"
+    /// dan ada perintah yang cocok, jalankan perintah pertama (bukan
+    /// kirim teks "/" mentah). Kalau tidak, kirim seperti biasa.
+    private func handleComposerSubmit() {
+        if let first = slashSuggestions.first {
+            runSlashCommand(first)
+        } else {
+            send()
+        }
+    }
+
+    /// Jalankan perintah "/" (v1.8): prompt lengkap perintah + sisa
+    /// ketikan setelah nama perintah (mis. "/fix tolong yang baris 10").
+    private func runSlashCommand(_ cmd: (command: String, description: String, prompt: String)) {
+        guard !isLoading else { return }
+        let typed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rest = typed.hasPrefix(cmd.command)
+            ? String(typed.dropFirst(cmd.command.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            : ""
+        input = rest.isEmpty ? cmd.prompt : "\(cmd.prompt) \(rest)"
+        send()
+    }
+
+    /// Drag & drop file ke panel AI (v1.8): file teks jadi lampiran
+    /// (@-mention) seperti tombol +. Maks 3 file, duplikat diabaikan.
+    /// Folder / gambar / video ditolak dengan pesan jujur (bukan diam).
+    private func attachDroppedFile(_ url: URL) {
+        guard !url.hasDirectoryPath else {
+            errorText = "Folder tidak bisa dilampirkan — drop file-nya langsung."
+            return
+        }
+        let item: FileItem
+        if let hit = flattenedTextFiles().first(where: { $0.item.url == url })?.item {
+            item = hit
+        } else {
+            // File dari luar tree Explorer (mis. Files app) — terima
+            // kalau berupa teks (bukan gambar/video yang sudah dikenal).
+            let candidate = FileItem(url: url, name: url.lastPathComponent,
+                                     isDirectory: false, children: nil)
+            guard !candidate.isImage, !candidate.isVideo else {
+                errorText = "Hanya file teks yang bisa dilampirkan ke AI."
+                return
+            }
+            item = candidate
+        }
+        guard !attachedFiles.contains(where: { $0.url == item.url }) else { return }
+        guard attachedFiles.count < Self.maxAttachedFiles else {
+            errorText = "Maksimal \(Self.maxAttachedFiles) file terlampir."
+            return
+        }
+        attachedFiles.append(item)
+        errorText = nil
     }
 
     private func send() {

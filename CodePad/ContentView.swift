@@ -26,6 +26,8 @@ struct ContentView: View {
     // split — sheet-nya di sini (bukan SidebarView) supaya tetap jalan
     // saat Zen Mode menyembunyikan Sidebar.
     @State private var showSingleFilePicker = false
+    // v1.8: sheet Recent (Ctrl+R / Cmd+R) — file + folder terakhir.
+    @State private var showRecent = false
 
     /// Workbench utama — dipecah jadi 3 potong kecil (v1.4.2): memisah
     /// `body` saja TIDAK cukup, HStack-nya sendiri masih gagal
@@ -147,6 +149,7 @@ struct ContentView: View {
         .overlay { paletteOverlay }
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $showHistory) { HistoryView() }
+        .sheet(isPresented: $showRecent) { RecentFilesView() }
         .sheet(isPresented: $showSingleFilePicker) {
             SingleFilePicker().environmentObject(fileStore)
         }
@@ -162,6 +165,7 @@ struct ContentView: View {
             showSplit: $showSplit,
             splitTabID: $splitTabID,
             showSingleFilePicker: $showSingleFilePicker,
+            showRecent: $showRecent,
             onGoLive: { goLive() },
             onStopLiveServer: { liveServer.stop() }
         ))
@@ -222,6 +226,7 @@ private struct NotificationsModifier: ViewModifier {
     @Binding var showSplit: Bool
     @Binding var splitTabID: UUID?
     @Binding var showSingleFilePicker: Bool
+    @Binding var showRecent: Bool
     var onGoLive: () -> Void
     var onStopLiveServer: () -> Void
 
@@ -232,6 +237,9 @@ private struct NotificationsModifier: ViewModifier {
             }
             .onReceive(NotificationCenter.default.publisher(for: .showFileHistory)) { _ in
                 showHistory = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .showRecent)) { _ in
+                showRecent = true
             }
             .onReceive(NotificationCenter.default.publisher(for: .toggleZenMode)) { _ in
                 showZen.toggle()

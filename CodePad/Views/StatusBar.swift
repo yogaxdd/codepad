@@ -10,6 +10,9 @@ struct StatusBar: View {
     @EnvironmentObject private var fileStore: FileStore
     @EnvironmentObject private var liveServer: LiveServer
     @ObservedObject private var editorSettings = EditorSettings.shared
+    /// v1.8: angka error/warning beneran dari ProblemsStore (ditulis
+    /// EditorView saat markers Monaco berubah) — bukan lagi "0" hardcoded.
+    @ObservedObject private var problemsStore = ProblemsStore.shared
     /// Word count toggle (contract key, default true). @AppStorage reads
     /// the same key and re-renders the bar when another view flips it.
     @AppStorage("codepad.ext.wordCount") private var wordCountEnabled = true
@@ -31,9 +34,9 @@ struct StatusBar: View {
                     }
                     HStack(spacing: 4) {
                         Image(systemName: "xmark.circle").font(.system(size: 11))
-                        Text("0")
+                        Text("\(problemsStore.errorCount)")
                         Image(systemName: "exclamationmark.triangle").font(.system(size: 11))
-                        Text("0")
+                        Text("\(problemsStore.warningCount)")
                     }
                     .font(.system(size: 12))
                 }
@@ -55,7 +58,11 @@ struct StatusBar: View {
                     .help("Live Server jalan di localhost:\(liveServer.port) — tap untuk buka/tutup preview")
                 }
                 if let tab = fileStore.activeTab {
-                    if !tab.isImage {
+                    // v1.8: tab preview (gambar/video) tidak punya Ln/Col,
+                    // encoding, atau status Saved — semua guard di bawah
+                    // memakai isPreviewTab, bukan cuma isImage.
+                    let isPreviewTab = tab.isImage || tab.isVideo
+                    if !isPreviewTab {
                         Text("Ln \(tab.cursorLine), Col \(tab.cursorColumn)")
                         if !narrow {
                             Text("\(lineCount(of: tab)) baris")
@@ -67,16 +74,16 @@ struct StatusBar: View {
                     if !veryNarrow {
                         Text(formatBytes(byteCount(of: tab)))
                     }
-                    Text(tab.isImage ? "Gambar" : tab.language.capitalized)
-                    if !tab.isImage {
+                    Text(tab.isImage ? "Gambar" : (tab.isVideo ? "Video" : tab.language.capitalized))
+                    if !isPreviewTab {
                         Text("UTF-8")
                     }
                     if !narrow {
                         Text("Spaces: 2")
                     }
                     // Saved / Unsaved — only meaningful for text tabs
-                    // (image tabs are never edited/saved as text).
-                    if !tab.isImage {
+                    // (image/video tabs are never edited/saved as text).
+                    if !isPreviewTab {
                         if tab.isDirty {
                             HStack(spacing: 3) {
                                 Image(systemName: "circle.fill")

@@ -572,6 +572,14 @@ private struct ExplorerRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // v1.8 — drag file ke panel AI (jadi lampiran @-mention).
+            // Folder tidak bisa di-drag (panel AI menolak folder).
+            // NSItemProvider dengan NSURL = URL file, dikenali drop
+            // handler AIAgentPanel (UTType.fileURL).
+            .onDrag {
+                guard !item.isDirectory else { return NSItemProvider() }
+                return NSItemProvider(object: item.url as NSURL)
+            }
             .contextMenu {
                 Button { renameName = item.name; showRenameAlert = true } label: {
                     Label("Rename", systemImage: "pencil")

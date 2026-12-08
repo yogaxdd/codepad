@@ -41,6 +41,42 @@ struct EditorView: View {
     @State private var aiBanner: AIBanner?
     @State private var changedLines: [Int] = []
     @State private var changedLinesToken = 0
+
+    // --- Problems panel (v1.8): diagnostics Monaco + marker TODO. ---
+    @State private var showProblems = false
+    @State private var monacoProblems: [ProblemItem] = []
+    /// Marker TODO/FIXME/XXX/HACK di file aktif — dihitung dari isi
+    /// file (berlaku semua bahasa, termasuk yang tidak punya language
+    /// service Monaco seperti Swift/Python).
+    private var todoProblems: [ProblemItem] {
+        guard let tab = fileStore.activeTab, !tab.isImage, !tab.isVideo else { return [] }
+        let markers = ["TODO", "FIXME", "XXX", "HACK"]
+        var out: [ProblemItem] = []
+        let lines = tab.content.components(separatedBy: "\n")
+        for (index, line) in lines.enumerated() {
+            let upper = line.uppercased()
+            for marker in markers {
+                guard let range = upper.range(of: marker) else { continue }
+                let col = upper.distance(from: upper.startIndex, to: range.lowerBound) + 1
+                out.append(ProblemItem(severity: "info",
+                                       message: "\(marker): \(line.trimmingCharacters(in: .whitespaces))",
+                                       line: index + 1, column: max(1, col), code: marker))
+                break
+            }
+        }
+        return out
+    }
+    /// Semua masalah: diagnostics Monaco + TODO, urut per baris.
+    private var allProblems: [ProblemItem] {
+        (monacoProblems + todoProblems).sorted { $0.line < $1.line }
+    }
+    private var problemErrorCount: Int { allProblems.filter { $0.severity == "error" }.count }
+
+    // --- Trigger Suggest (v1.8): token ke MonacoWebView. ---
+    @State private var suggestToken = 0
+
+    // --- Rename File (v1.8, F2): sheet ganti nama file aktif. ---
+    @State private var showRename = false
     /// Echo contentChanged dari apply itu sendiri (setValue) — JANGAN
     /// dianggap ketikan user (kalau tidak, banner langsung hilang
     /// begitu apply selesai). Satu echo pertama diabaikan, ketikan
@@ -184,6 +220,28 @@ struct EditorView: View {
                     .buttonStyle(.plain)
                     .help("Split Editor Right — dua file berdampingan")
                 }
+                // Tombol Problems (v1.8): buka/tutup panel masalah file
+                // aktif (diagnostics Monaco + TODO/FIXME). Badge = jumlah
+                // masalah; merah kalau ada error.
+                if let tab = fileStore.activeTab, !tab.isImage, !tab.isVideo {
+                    Button { showProblems.toggle() } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "exclamationmark.circle")
+                                .font(.system(size: 12))
+                            if !allProblems.isEmpty {
+                                Text("\(allProblems.count)")
+                                    .font(.system(size: 10, weight: .bold))
+                            }
+                        }
+                        .foregroundColor(problemErrorCount > 0 ? .red : (showProblems ? .white : Color(white: 0.6)))
+                        .frame(height: 28)
+                        .padding(.horizontal, 4)
+                        .background(showProblems ? Color(white: 0.25) : Color.clear)
+                        .cornerRadius(6)
+                    }
+                    .buttonStyle(.plain)
+                    .help(allProblems.isEmpty ? "Problems — tidak ada masalah di file ini" : "Problems — \(allProblems.count) masalah di file ini")
+                }
                 // Pesan hasil Format (v1.4): tampil 2 detik, lalu hilang.
                 if let msg = formatMessage {
                     Text(msg)
@@ -228,49 +286,75 @@ struct EditorView: View {
                 if tab.isImage {
                     // v0.3.1: preview gambar, bukan Monaco.
                     ImagePreviewView(tab: tab)
+                } else if tab.isVideo {
+                    // v1.8: preview video (MP4/MOV/M4V), bukan Monaco.
+                    VideoPreviewView(tab: tab)
                 } else {
-                    MonacoWebView(
-                        text: Binding(
-                            get: { tab.content },
-                            set: { _ in }
-                        ),
-                        language: tab.language,
-                        onTextChange: { newText in
-                            fileStore.updateActiveTabContent(newText)
-                            // v1.7: ketikan user menghapus banner + garis
-                            // hijau. Echo dari apply sendiri diabaikan
-                            // sekali (lihat suppressDecorationClearOnce).
-                            if suppressDecorationClearOnce {
-                                suppressDecorationClearOnce = false
-                            } else if aiBanner != nil {
-                                clearAIBanner()
+                    VStack(spacing: 0) {
+                        MonacoWebView(
+                            text: Binding(
+                                get: { tab.content },
+                                set: { _ in }
+                            ),
+                            language: tab.language,
+                            onTextChange: { newText in
+                                fileStore.updateActiveTabContent(newText)
+                                // v1.7: ketikan user menghapus banner + garis
+                                // hijau. Echo dari apply sendiri diabaikan
+                                // sekali (lihat suppressDecorationClearOnce).
+                                if suppressDecorationClearOnce {
+                                    suppressDecorationClearOnce = false
+                                } else if aiBanner != nil {
+                                    clearAIBanner()
+                                }
+                            },
+                            onCursorChange: { line, col in
+                                guard var t = fileStore.activeTab else { return }
+                                t.cursorLine = line; t.cursorColumn = col
+                                fileStore.activeTab = t
+                            },
+                            revealLine: fileStore.pendingJumpLine,
+                            onRevealConsumed: { fileStore.pendingJumpLine = nil },
+                            formatToken: formatToken,
+                            onFormatConsumed: { formatToken = 0 },
+                            onFormatResult: { status, message in handleFormatResult(status: status, message: message) },
+                            goToLineToken: goToLineToken,
+                            goToLineValue: goToLineValue,
+                            onGoToLineConsumed: { goToLineToken = 0 },
+                            changedLines: changedLines,
+                            changedLinesToken: changedLinesToken,
+                            onChangedLinesConsumed: { changedLinesToken = 0 },
+                            onMarkersChange: { items in
+                                monacoProblems = items
+                                ProblemsStore.shared.update(from: allProblems)
+                            },
+                            suggestToken: suggestToken,
+                            onSuggestConsumed: { suggestToken = 0 }
+                        )
+                        // v0.3.1: satu WKWebView per tab. Sebelumnya satu web view
+                        // dipakai ulang untuk semua tab; saat ganti tab, konten
+                        // tab baru kadang tidak ter-push dan editor tampak kosong
+                        // (laporan Yoga: tab .xml terbuka tapi editor kosong).
+                        // Trade-off: ganti tab me-reload Monaco (isi dari cache
+                        // CDN/bundle, beberapa ratus ms), tapi isi tab dijamin benar.
+                        .id(tab.id)
+                        .background(editorSettings.uiTheme.editorBackground)
+                        // Problems panel (v1.8): di bawah editor, di dalam
+                        // kolom editor (bukan panel bawah ContentView —
+                        // supaya state problems tetap di sini, dekat Monaco).
+                        if showProblems {
+                            Divider().background(Color(white: 0.15))
+                            ProblemsPanel(problems: allProblems) { line in
+                                fileStore.pendingJumpLine = line
+                                if var t = fileStore.activeTab {
+                                    t.cursorLine = line
+                                    t.cursorColumn = 1
+                                    fileStore.activeTab = t
+                                }
                             }
-                        },
-                        onCursorChange: { line, col in
-                            guard var t = fileStore.activeTab else { return }
-                            t.cursorLine = line; t.cursorColumn = col
-                            fileStore.activeTab = t
-                        },
-                        revealLine: fileStore.pendingJumpLine,
-                        onRevealConsumed: { fileStore.pendingJumpLine = nil },
-                        formatToken: formatToken,
-                        onFormatConsumed: { formatToken = 0 },
-                        onFormatResult: { status, message in handleFormatResult(status: status, message: message) },
-                        goToLineToken: goToLineToken,
-                        goToLineValue: goToLineValue,
-                        onGoToLineConsumed: { goToLineToken = 0 },
-                        changedLines: changedLines,
-                        changedLinesToken: changedLinesToken,
-                        onChangedLinesConsumed: { changedLinesToken = 0 }
-                    )
-                    // v0.3.1: satu WKWebView per tab. Sebelumnya satu web view
-                    // dipakai ulang untuk semua tab; saat ganti tab, konten
-                    // tab baru kadang tidak ter-push dan editor tampak kosong
-                    // (laporan Yoga: tab .xml terbuka tapi editor kosong).
-                    // Trade-off: ganti tab me-reload Monaco (isi dari cache
-                    // CDN/bundle, beberapa ratus ms), tapi isi tab dijamin benar.
-                    .id(tab.id)
-                    .background(editorSettings.uiTheme.editorBackground)
+                            .frame(height: 160)
+                        }
+                    }
                 }
             } else {
                 // v1.6: Welcome page beneran (logo + Open Folder / New
@@ -304,6 +388,29 @@ struct EditorView: View {
             guard let tab = fileStore.activeTab, !tab.isImage else { return }
             showGoToSymbol = true
         }
+        // Problems panel (v1.8): toggle dari tombol tab bar /
+        // Command Palette / menu View.
+        .onReceive(NotificationCenter.default.publisher(for: .toggleProblems)) { _ in
+            guard let tab = fileStore.activeTab, !tab.isImage, !tab.isVideo else { return }
+            showProblems.toggle()
+        }
+        // Trigger Suggest (v1.8): paksa popup IntelliSense di Monaco.
+        .onReceive(NotificationCenter.default.publisher(for: .triggerSuggest)) { _ in
+            guard let tab = fileStore.activeTab, !tab.isImage, !tab.isVideo else { return }
+            suggestToken += 1
+        }
+        // Rename File (v1.8, F2): sheet ganti nama file aktif.
+        .onReceive(NotificationCenter.default.publisher(for: .showRenameFile)) { _ in
+            guard let tab = fileStore.activeTab, !tab.isImage, !tab.isVideo else { return }
+            showRename = true
+        }
+        // F2 (v1.8): keyboard eksternal — buka sheet Rename untuk file
+        // aktif. .onKeyPress butuh iOS 17+ (deployment target 17.0).
+        .onKeyPress(.f2) {
+            guard let tab = fileStore.activeTab, !tab.isImage, !tab.isVideo else { return .ignored }
+            showRename = true
+            return .handled
+        }
         // Auto-apply / Diff Accept (v1.7): tampilkan banner Urungkan +
         // tandai baris hijau di Monaco. Baris yang dihapus tidak bisa
         // ditampilkan inline (sudah tidak ada di file baru) — jumlahnya
@@ -334,6 +441,17 @@ struct EditorView: View {
         .onChange(of: fileStore.activeTabID) { _, _ in
             if aiBanner != nil { clearAIBanner() }
         }
+        // Ganti tab = markers tab lama tidak berlaku lagi; Monaco tab
+        // baru melaporkan ulang ~800ms setelah siap (lihat monaco.html).
+        .onChange(of: fileStore.activeTabID) { _, _ in
+            monacoProblems = []
+            ProblemsStore.shared.update(from: allProblems)
+        }
+        // TODO di file aktif berubah saat mengetik — StatusBar ikut
+        // update (angka error/warning dari ProblemsStore).
+        .onChange(of: fileStore.activeTab?.content) { _, _ in
+            ProblemsStore.shared.update(from: allProblems)
+        }
         .sheet(isPresented: $showGoToLine) {
             if let tab = fileStore.activeTab, !tab.isImage {
                 GoToLineView(lineCount: max(1, tab.content.components(separatedBy: "\n").count)) { line in
@@ -351,6 +469,13 @@ struct EditorView: View {
                     if let current = fileStore.activeTab {
                         fileStore.openFileAtLine(current.file, line: symbol.line)
                     }
+                }
+            }
+        }
+        .sheet(isPresented: $showRename) {
+            if let tab = fileStore.activeTab, !tab.isImage, !tab.isVideo {
+                RenameFileView(currentName: tab.title) { newName in
+                    fileStore.renameItem(tab.file, to: newName)
                 }
             }
         }
@@ -649,6 +774,10 @@ extension Notification.Name {
     /// Format on Save (v1.5): FileStore meminta EditorView memformat
     /// tab aktif sebelum tulis tertunda. Dipakai saveTab (toggle ON).
     static let formatBeforeSave = Notification.Name("CodePad.formatBeforeSave")
+    /// Trigger Suggest (v1.8): EditorView menaikkan suggestToken →
+    /// MonacoWebView memanggil window.triggerSuggest() di monaco.html.
+    /// Dipakai Command Palette. Didefinisikan sekali di sini.
+    static let triggerSuggest = Notification.Name("CodePad.triggerSuggest")
 }
 
 private struct EditorTabView: View {

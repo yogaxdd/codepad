@@ -36,6 +36,15 @@ struct MonacoWebView: UIViewRepresentable {
     var changedLines: [Int] = []
     var changedLinesToken: Int = 0
     var onChangedLinesConsumed: () -> Void = {}
+    /// Problems panel (v1.8): diagnostics Monaco (JS/TS/JSON/HTML/CSS)
+    /// mengalir lewat postMessage "markersChanged" — diteruskan ke
+    /// EditorView apa adanya (daftar kosong = tidak ada masalah).
+    var onMarkersChange: ([ProblemItem]) -> Void = { _ in }
+    /// Trigger Suggest (v1.8): token naik tiap kali Command Palette /
+    /// menu minta popup IntelliSense muncul. Pola token yang sama
+    /// seperti formatToken — dikonsumsi sekali, guard `!= 0`.
+    var suggestToken: Int = 0
+    var onSuggestConsumed: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
@@ -95,6 +104,12 @@ struct MonacoWebView: UIViewRepresentable {
             context.coordinator.markChangedLines(webView: webView, lines: changedLines)
             DispatchQueue.main.async { onChangedLinesConsumed() }
         }
+        // Trigger Suggest (v1.8): token naik = paksa popup IntelliSense.
+        if suggestToken != 0 && suggestToken != context.coordinator.lastSuggestToken {
+            context.coordinator.lastSuggestToken = suggestToken
+            context.coordinator.triggerSuggest(webView: webView)
+            DispatchQueue.main.async { onSuggestConsumed() }
+        }
     }
 
     final class Coordinator: NSObject, WKScriptMessageHandler {
@@ -117,6 +132,8 @@ struct MonacoWebView: UIViewRepresentable {
         var lastGoToLineToken: Int = 0
         /// Garis hijau inline (v1.7): token terakhir yang sudah dijalankan.
         var lastChangedLinesToken: Int = 0
+        /// Trigger Suggest (v1.8): token terakhir yang sudah dijalankan.
+        var lastSuggestToken: Int = 0
         /// Snapshot opsi editor terakhir yang dikirim ke JS; nil = belum
         /// pernah dikirim (paksa kirim pertama kali setelah ready).
         private var lastOptions: EditorOptions?
@@ -127,6 +144,7 @@ struct MonacoWebView: UIViewRepresentable {
             var minimap: Bool
             var fontSize: Int
             var theme: String
+            var intelliSense: Bool
         }
 
         init(parent: MonacoWebView) { self.parent = parent }
@@ -165,6 +183,21 @@ struct MonacoWebView: UIViewRepresentable {
                 let status = dict["status"] as? String ?? "error"
                 let message = dict["message"] as? String
                 DispatchQueue.main.async { self.parent.onFormatResult(status, message) }
+            case "markersChanged":
+                // Problems panel (v1.8): diagnostics Monaco. Array dict
+                // dari JS — field yang hilang = default aman (bukan crash).
+                let raw = dict["problems"] as? [[String: Any]] ?? []
+                let items: [ProblemItem] = raw.compactMap { d in
+                    guard let message = d["message"] as? String, !message.isEmpty else { return nil }
+                    return ProblemItem(
+                        severity: d["severity"] as? String ?? "info",
+                        message: message,
+                        line: d["line"] as? Int ?? 1,
+                        column: d["column"] as? Int ?? 1,
+                        code: d["code"] as? String ?? ""
+                    )
+                }
+                DispatchQueue.main.async { self.parent.onMarkersChange(items) }
             default: break
             }
         }
@@ -228,6 +261,11 @@ struct MonacoWebView: UIViewRepresentable {
             webView.evaluateJavaScript("window.insertTextAtCursor(`\(escaped)`);", completionHandler: nil)
         }
 
+        /// Trigger Suggest (v1.8): paksa popup IntelliSense di Monaco.
+        func triggerSuggest(webView: WKWebView) {
+            webView.evaluateJavaScript("window.triggerSuggest();", completionHandler: nil)
+        }
+
         /// v1.0 (A2): kirim EditorSettings ke monaco.html — HANYA kalau ada
         /// nilai yang berubah dari kiriman terakhir (lastOptions). Dipanggil
         /// dari updateUIView dan sekali saat bridge "ready".
@@ -237,13 +275,14 @@ struct MonacoWebView: UIViewRepresentable {
                 wordWrap: settings.wordWrap,
                 minimap: settings.showMinimap,
                 fontSize: settings.fontSize,
-                theme: settings.themeId
+                theme: settings.themeId,
+                intelliSense: settings.intelliSense
             )
             guard options != lastOptions else { return }
             lastOptions = options
             // themeId hanya berasal dari daftar supportedThemes (huruf,
             // angka, '-'), jadi aman disisipkan ke string JS.
-            let js = "window.setEditorOptions({wordWrap: \(options.wordWrap), minimap: \(options.minimap), fontSize: \(options.fontSize), theme: '\(options.theme)'});"
+            let js = "window.setEditorOptions({wordWrap: \(options.wordWrap), minimap: \(options.minimap), fontSize: \(options.fontSize), theme: '\(options.theme)', intelliSense: \(options.intelliSense)});"
             webView.evaluateJavaScript(js, completionHandler: nil)
         }
     }
