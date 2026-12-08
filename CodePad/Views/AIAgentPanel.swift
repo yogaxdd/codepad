@@ -102,37 +102,313 @@ struct AIAgentPanel: View {
 
     private let suggestions = ["Jelaskan file ini", "Cari bug di file ini", "Buatkan fungsi sorting"]
 
+    /// Header panel AI (v1.8: diekstrak dari body — body terlalu besar
+    /// untuk type-checker; pelajaran v1.4.2).
+    private var headerBar: some View {
+        HStack {
+            Image(systemName: "sparkles").foregroundColor(.yellow)
+            Text("AI AGENT").font(.system(size: 11)).foregroundColor(Color(white: 0.75)).tracking(0.5)
+            Spacer()
+            // v1.7 — Riwayat Chat: sheet daftar sesi (pilih / rename /
+            // pin / hapus). Sebelumnya riwayat hanya satu percakapan
+            // datar yang hilang begitu New Chat ditekan.
+            Button { showSessions = true } label: {
+                Image(systemName: "list.bullet").font(.system(size: 12))
+            }
+            .buttonStyle(.plain).foregroundColor(Color(white: 0.7)).help("Riwayat chat — pilih, rename, pin, hapus percakapan")
+            // v1.7 — New Chat: buat sesi baru (sesi lama tetap
+            // tersimpan di Riwayat, tidak terhapus seperti v1.0).
+            Button {
+                startNewSession()
+            } label: {
+                Image(systemName: "square.and.pencil").font(.system(size: 12))
+            }
+            .buttonStyle(.plain).foregroundColor(Color(white: 0.7)).help("New Chat — mulai percakapan baru")
+            Button { Task { await verifyConnection() } } label: {
+                Image(systemName: "arrow.clockwise").font(.system(size: 12))
+            }
+            .buttonStyle(.plain).foregroundColor(Color(white: 0.7)).help("Verifikasi koneksi 9router")
+            Button { showSettings = true } label: {
+                Image(systemName: "gearshape").font(.system(size: 12))
+            }
+            .buttonStyle(.plain).foregroundColor(Color(white: 0.7)).help("Settings 9router")
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+    }
+
+    /// Pesan / empty state (v1.8: diekstrak dari body — body terlalu besar
+    /// untuk type-checker; pelajaran v1.4.2).
+    private var messagesSection: some View {
+        if messages.isEmpty {
+            VStack(spacing: 16) {
+                Spacer()
+                Image(systemName: "sparkles")
+                    .font(.system(size: 36)).foregroundColor(Color(white: 0.25))
+                Text("\(greeting), Yoga. Mau lanjut apa hari ini?")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white)
+                    .multilineTextAlignment(.center)
+                VStack(spacing: 8) {
+                    ForEach(suggestions, id: \.self) { s in
+                        Button {
+                            input = s
+                            send()
+                        } label: {
+                            Text(s)
+                                .font(.system(size: 12))
+                                .foregroundColor(Color(white: 0.8))
+                                .padding(.horizontal, 12).padding(.vertical, 7)
+                                .background(editorSettings.uiTheme.inputBackground)
+                                .cornerRadius(16)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isLoading)
+                    }
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(messages) { m in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(m.role == "user" ? "Kamu" : "AI")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(m.role == "user" ? .blue : .yellow)
+                            // v0.3.2: jawaban AI dirender sebagai Markdown
+                            // (**tebal**, `kode`, blok ```, list) — bukan
+                            // lagi teks mentah dengan tanda ** dan `.
+                            if m.role == "assistant" {
+                                MarkdownView(text: m.text)
+                            } else {
+                                Text(m.text)
+                                    .font(.system(size: 13))
+                                    .foregroundColor(.white)
+                                    .textSelection(.enabled)
+                            }
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(m.role == "user" ? editorSettings.uiTheme.inputBackground : editorSettings.uiTheme.panelBackground)
+                        .cornerRadius(8)
+                    }
+                    if isLoading {
+                        // v1.7 — animasi mengetik (tiga titik berdenyut)
+                        // ala Antigravity/LuminaCode, bukan ProgressView
+                        // polos. TimelineView = tanpa Timer manual.
+                        HStack(spacing: 6) {
+                            Text("AI sedang mengetik")
+                                .font(.system(size: 12))
+                                .foregroundColor(Color(white: 0.6))
+                            TypingDotsView()
+                        }
+                        .padding(.top, 4)
+                    }
+                    if let err = errorText {
+                        Text(err).font(.system(size: 12)).foregroundColor(.red).padding(.top, 4)
+                    }
+                }
+                .padding(12)
+            }
+        }
+    }
+
+    /// Tombol Apply/Copy/Diff jawaban terakhir (v1.8: diekstrak dari body — body terlalu besar
+    /// untuk type-checker; pelajaran v1.4.2).
+    private var lastAssistantActions: some View {
+        if let lastAI = messages.last(where: { $0.role == "assistant" }) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Button("Apply ke editor") {
+                        NotificationCenter.default.post(
+                            name: .applyAIToEditor,
+                            object: nil,
+                            userInfo: ["text": lastAI.text])
+                    }
+                    .font(.system(size: 12, weight: .semibold))
+                    Button("Copy") {
+                        UIPasteboard.general.string = lastAI.text
+                    }
+                    .font(.system(size: 12))
+                    // v0.4 AI Diff: hanya muncul kalau jawaban AI
+                    // mengandung blok kode ``` (calon isi file baru).
+                    // Jalur utama untuk perubahan file; "Apply ke
+                    // editor" tetap ada sebagai fallback (append ke
+                    // akhir file, bukan ganti isi file).
+                    if let newContent = DiffService.extractLargestCodeBlock(from: lastAI.text) {
+                        Button("Lihat Diff") {
+                            diffOldText = fileStore.activeTab?.content ?? ""
+                            diffNewText = newContent
+                            diffFileName = fileStore.activeTab?.file.name ?? ""
+                            showDiff = true
+                        }
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.green)
+                        .disabled(fileStore.activeTab == nil || fileStore.activeTab?.isImage == true)
+                        .help("Lihat perubahan AI sebagai diff merah/hijau, lalu Accept atau Revert")
+                    }
+                    Spacer()
+                }
+                // Tidak ada file aktif tapi ada blok kode: beri tahu
+                // kenapa tombol diff tidak bisa dipakai.
+                if DiffService.extractLargestCodeBlock(from: lastAI.text) != nil,
+                   fileStore.activeTab == nil {
+                    Text("Buka file dulu untuk melihat diff.")
+                        .font(.system(size: 11))
+                        .foregroundColor(.orange)
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            Divider().background(Color(white: 0.2))
+        }
+    }
+
+    /// Composer: chip lampiran + / commands + input + model picker (v1.8: diekstrak dari body — body terlalu besar
+    /// untuk type-checker; pelajaran v1.4.2).
+    private var composerSection: some View {
+        VStack(spacing: 8) {
+            // v1.0 D13 — chip file yang dilampirkan (@-mention), di
+            // atas composer. X menghapus lampiran itu dari pesan.
+            if !attachedFiles.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(attachedFiles) { f in
+                            HStack(spacing: 4) {
+                                Image(systemName: "doc.text").font(.system(size: 10))
+                                Text(f.name).font(.system(size: 11)).lineLimit(1)
+                                Button {
+                                    attachedFiles.removeAll { $0.url == f.url }
+                                } label: {
+                                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                                }
+                                .buttonStyle(.plain)
+                                .help("Hapus lampiran \(f.name)")
+                            }
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(Color.blue.opacity(0.25))
+                            .cornerRadius(10)
+                        }
+                    }
+                }
+            }
+            // v1.8 — daftar perintah "/" di atas composer. Tap =
+            // kirim prompt lengkap perintah itu (teks setelah perintah
+            // ikut ditambahkan). Enter = jalankan perintah pertama.
+            if !slashSuggestions.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(slashSuggestions.enumerated()), id: \.element.command) { idx, cmd in
+                        Button { runSlashCommand(cmd) } label: {
+                            HStack(spacing: 8) {
+                                Text(cmd.command)
+                                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                                    .foregroundColor(.yellow)
+                                Text(cmd.description)
+                                    .font(.system(size: 12))
+                                    .foregroundColor(Color(white: 0.8))
+                                Spacer()
+                                if idx == 0 {
+                                    Text("Enter ↵")
+                                        .font(.system(size: 10))
+                                        .foregroundColor(Color(white: 0.45))
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(idx == slashSelectedIndex ? Color(white: 0.15) : Color.clear)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isLoading)
+                    }
+                }
+                .background(editorSettings.uiTheme.inputBackground)
+                .cornerRadius(12)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(white: 0.2), lineWidth: 1))
+            }
+            HStack(spacing: 8) {
+                // v1.0 D13 — tombol + membuka sheet picker file dari
+                // folder aktif (bukan lagi menyisipkan "@" mentah).
+                // Nonaktif kalau sudah 3 file terlampir.
+                Button { showFilePicker = true } label: {
+                    Image(systemName: "plus").font(.system(size: 14, weight: .semibold))
+                }
+                .buttonStyle(.plain).foregroundColor(Color(white: 0.7))
+                .disabled(attachedFiles.count >= Self.maxAttachedFiles)
+                .help(attachedFiles.count >= Self.maxAttachedFiles
+                      ? "Maksimal \(Self.maxAttachedFiles) file terlampir"
+                      : "Lampirkan file (@-mention)")
+                TextField("Ask anything, @ to mention, / for actions", text: $input, onCommit: handleComposerSubmit)
+                    .font(.system(size: 13))
+                    .autocorrectionDisabled(true)
+                    .textInputAutocapitalization(.never)
+                    .disabled(isLoading)
+                Button(action: handleComposerSubmit) {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: 28, height: 28)
+                        .background(Color.blue)
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isLoading)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .background(editorSettings.uiTheme.inputBackground)
+            .cornerRadius(16)
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(white: 0.2), lineWidth: 1))
+
+            // Model picker (v1.7: label "Model" ditambah supaya jelas
+            // model apa yang aktif — picker sudah di bawah dekat input
+            // sejak v0.3, ala Antigravity/LuminaCode).
+            HStack(spacing: 4) {
+                Text("Model")
+                    .font(.system(size: 11))
+                    .foregroundColor(Color(white: 0.5))
+                Menu {
+                    ForEach(AISettings.gptModels) { m in
+                        Button {
+                            aiSettings.model = m.id
+                        } label: {
+                            Label {
+                                Text(m.displayName)
+                            } icon: {
+                                if m.id == aiSettings.model {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(aiSettings.selectedModel.displayName)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.white)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 10))
+                            .foregroundColor(Color(white: 0.6))
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 5)
+                    .background(editorSettings.uiTheme.inputBackground)
+                    .cornerRadius(8)
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                Text(aiSettings.model)
+                    .font(.system(size: 10))
+                    .foregroundColor(Color(white: 0.45))
+                    .lineLimit(1)
+            }
+        }
+        .padding(10)
+        .padding(10)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // Header
-            HStack {
-                Image(systemName: "sparkles").foregroundColor(.yellow)
-                Text("AI AGENT").font(.system(size: 11)).foregroundColor(Color(white: 0.75)).tracking(0.5)
-                Spacer()
-                // v1.7 — Riwayat Chat: sheet daftar sesi (pilih / rename /
-                // pin / hapus). Sebelumnya riwayat hanya satu percakapan
-                // datar yang hilang begitu New Chat ditekan.
-                Button { showSessions = true } label: {
-                    Image(systemName: "list.bullet").font(.system(size: 12))
-                }
-                .buttonStyle(.plain).foregroundColor(Color(white: 0.7)).help("Riwayat chat — pilih, rename, pin, hapus percakapan")
-                // v1.7 — New Chat: buat sesi baru (sesi lama tetap
-                // tersimpan di Riwayat, tidak terhapus seperti v1.0).
-                Button {
-                    startNewSession()
-                } label: {
-                    Image(systemName: "square.and.pencil").font(.system(size: 12))
-                }
-                .buttonStyle(.plain).foregroundColor(Color(white: 0.7)).help("New Chat — mulai percakapan baru")
-                Button { Task { await verifyConnection() } } label: {
-                    Image(systemName: "arrow.clockwise").font(.system(size: 12))
-                }
-                .buttonStyle(.plain).foregroundColor(Color(white: 0.7)).help("Verifikasi koneksi 9router")
-                Button { showSettings = true } label: {
-                    Image(systemName: "gearshape").font(.system(size: 12))
-                }
-                .buttonStyle(.plain).foregroundColor(Color(white: 0.7)).help("Settings 9router")
-            }
+            headerBar
             .padding(.horizontal, 12).padding(.vertical, 10)
             Divider().background(Color(white: 0.2))
 
@@ -161,263 +437,11 @@ struct AIAgentPanel: View {
             Divider().background(Color(white: 0.2))
 
             // Messages / empty state (Antigravity style)
-            if messages.isEmpty {
-                VStack(spacing: 16) {
-                    Spacer()
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 36)).foregroundColor(Color(white: 0.25))
-                    Text("\(greeting), Yoga. Mau lanjut apa hari ini?")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.white)
-                        .multilineTextAlignment(.center)
-                    VStack(spacing: 8) {
-                        ForEach(suggestions, id: \.self) { s in
-                            Button {
-                                input = s
-                                send()
-                            } label: {
-                                Text(s)
-                                    .font(.system(size: 12))
-                                    .foregroundColor(Color(white: 0.8))
-                                    .padding(.horizontal, 12).padding(.vertical, 7)
-                                    .background(editorSettings.uiTheme.inputBackground)
-                                    .cornerRadius(16)
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(isLoading)
-                        }
-                    }
-                    Spacer()
-                }
-                .padding(.horizontal, 16)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(messages) { m in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(m.role == "user" ? "Kamu" : "AI")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundColor(m.role == "user" ? .blue : .yellow)
-                                // v0.3.2: jawaban AI dirender sebagai Markdown
-                                // (**tebal**, `kode`, blok ```, list) — bukan
-                                // lagi teks mentah dengan tanda ** dan `.
-                                if m.role == "assistant" {
-                                    MarkdownView(text: m.text)
-                                } else {
-                                    Text(m.text)
-                                        .font(.system(size: 13))
-                                        .foregroundColor(.white)
-                                        .textSelection(.enabled)
-                                }
-                            }
-                            .padding(10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(m.role == "user" ? editorSettings.uiTheme.inputBackground : editorSettings.uiTheme.panelBackground)
-                            .cornerRadius(8)
-                        }
-                        if isLoading {
-                            // v1.7 — animasi mengetik (tiga titik berdenyut)
-                            // ala Antigravity/LuminaCode, bukan ProgressView
-                            // polos. TimelineView = tanpa Timer manual.
-                            HStack(spacing: 6) {
-                                Text("AI sedang mengetik")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(Color(white: 0.6))
-                                TypingDotsView()
-                            }
-                            .padding(.top, 4)
-                        }
-                        if let err = errorText {
-                            Text(err).font(.system(size: 12)).foregroundColor(.red).padding(.top, 4)
-                        }
-                    }
-                    .padding(12)
-                }
-            }
-
+            messagesSection
             // Last-assistant actions
-            if let lastAI = messages.last(where: { $0.role == "assistant" }) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Button("Apply ke editor") {
-                            NotificationCenter.default.post(
-                                name: .applyAIToEditor,
-                                object: nil,
-                                userInfo: ["text": lastAI.text])
-                        }
-                        .font(.system(size: 12, weight: .semibold))
-                        Button("Copy") {
-                            UIPasteboard.general.string = lastAI.text
-                        }
-                        .font(.system(size: 12))
-                        // v0.4 AI Diff: hanya muncul kalau jawaban AI
-                        // mengandung blok kode ``` (calon isi file baru).
-                        // Jalur utama untuk perubahan file; "Apply ke
-                        // editor" tetap ada sebagai fallback (append ke
-                        // akhir file, bukan ganti isi file).
-                        if let newContent = DiffService.extractLargestCodeBlock(from: lastAI.text) {
-                            Button("Lihat Diff") {
-                                diffOldText = fileStore.activeTab?.content ?? ""
-                                diffNewText = newContent
-                                diffFileName = fileStore.activeTab?.file.name ?? ""
-                                showDiff = true
-                            }
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.green)
-                            .disabled(fileStore.activeTab == nil || fileStore.activeTab?.isImage == true)
-                            .help("Lihat perubahan AI sebagai diff merah/hijau, lalu Accept atau Revert")
-                        }
-                        Spacer()
-                    }
-                    // Tidak ada file aktif tapi ada blok kode: beri tahu
-                    // kenapa tombol diff tidak bisa dipakai.
-                    if DiffService.extractLargestCodeBlock(from: lastAI.text) != nil,
-                       fileStore.activeTab == nil {
-                        Text("Buka file dulu untuk melihat diff.")
-                            .font(.system(size: 11))
-                            .foregroundColor(.orange)
-                    }
-                }
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                Divider().background(Color(white: 0.2))
-            }
-
+            lastAssistantActions
             // Composer (Antigravity style): input bar di bawah.
-            VStack(spacing: 8) {
-                // v1.0 D13 — chip file yang dilampirkan (@-mention), di
-                // atas composer. X menghapus lampiran itu dari pesan.
-                if !attachedFiles.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(attachedFiles) { f in
-                                HStack(spacing: 4) {
-                                    Image(systemName: "doc.text").font(.system(size: 10))
-                                    Text(f.name).font(.system(size: 11)).lineLimit(1)
-                                    Button {
-                                        attachedFiles.removeAll { $0.url == f.url }
-                                    } label: {
-                                        Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .help("Hapus lampiran \(f.name)")
-                                }
-                                .padding(.horizontal, 8).padding(.vertical, 4)
-                                .background(Color.blue.opacity(0.25))
-                                .cornerRadius(10)
-                            }
-                        }
-                    }
-                }
-                // v1.8 — daftar perintah "/" di atas composer. Tap =
-                // kirim prompt lengkap perintah itu (teks setelah perintah
-                // ikut ditambahkan). Enter = jalankan perintah pertama.
-                if !slashSuggestions.isEmpty {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(slashSuggestions.enumerated()), id: \.element.command) { idx, cmd in
-                            Button { runSlashCommand(cmd) } label: {
-                                HStack(spacing: 8) {
-                                    Text(cmd.command)
-                                        .font(.system(size: 13, weight: .bold, design: .monospaced))
-                                        .foregroundColor(.yellow)
-                                    Text(cmd.description)
-                                        .font(.system(size: 12))
-                                        .foregroundColor(Color(white: 0.8))
-                                    Spacer()
-                                    if idx == 0 {
-                                        Text("Enter ↵")
-                                            .font(.system(size: 10))
-                                            .foregroundColor(Color(white: 0.45))
-                                    }
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(idx == slashSelectedIndex ? Color(white: 0.15) : Color.clear)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(isLoading)
-                        }
-                    }
-                    .background(editorSettings.uiTheme.inputBackground)
-                    .cornerRadius(12)
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(white: 0.2), lineWidth: 1))
-                }
-                HStack(spacing: 8) {
-                    // v1.0 D13 — tombol + membuka sheet picker file dari
-                    // folder aktif (bukan lagi menyisipkan "@" mentah).
-                    // Nonaktif kalau sudah 3 file terlampir.
-                    Button { showFilePicker = true } label: {
-                        Image(systemName: "plus").font(.system(size: 14, weight: .semibold))
-                    }
-                    .buttonStyle(.plain).foregroundColor(Color(white: 0.7))
-                    .disabled(attachedFiles.count >= Self.maxAttachedFiles)
-                    .help(attachedFiles.count >= Self.maxAttachedFiles
-                          ? "Maksimal \(Self.maxAttachedFiles) file terlampir"
-                          : "Lampirkan file (@-mention)")
-                    TextField("Ask anything, @ to mention, / for actions", text: $input, onCommit: handleComposerSubmit)
-                        .font(.system(size: 13))
-                        .autocorrectionDisabled(true)
-                        .textInputAutocapitalization(.never)
-                        .disabled(isLoading)
-                    Button(action: handleComposerSubmit) {
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(.white)
-                            .frame(width: 28, height: 28)
-                            .background(Color.blue)
-                            .clipShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isLoading)
-                }
-                .padding(.horizontal, 12).padding(.vertical, 10)
-                .background(editorSettings.uiTheme.inputBackground)
-                .cornerRadius(16)
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(white: 0.2), lineWidth: 1))
-
-                // Model picker (v1.7: label "Model" ditambah supaya jelas
-                // model apa yang aktif — picker sudah di bawah dekat input
-                // sejak v0.3, ala Antigravity/LuminaCode).
-                HStack(spacing: 4) {
-                    Text("Model")
-                        .font(.system(size: 11))
-                        .foregroundColor(Color(white: 0.5))
-                    Menu {
-                        ForEach(AISettings.gptModels) { m in
-                            Button {
-                                aiSettings.model = m.id
-                            } label: {
-                                Label {
-                                    Text(m.displayName)
-                                } icon: {
-                                    if m.id == aiSettings.model {
-                                        Image(systemName: "checkmark")
-                                    }
-                                }
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(aiSettings.selectedModel.displayName)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(.white)
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 10))
-                                .foregroundColor(Color(white: 0.6))
-                        }
-                        .padding(.horizontal, 8).padding(.vertical, 5)
-                        .background(editorSettings.uiTheme.inputBackground)
-                        .cornerRadius(8)
-                    }
-                    .buttonStyle(.plain)
-                    Spacer()
-                    Text(aiSettings.model)
-                        .font(.system(size: 10))
-                        .foregroundColor(Color(white: 0.45))
-                        .lineLimit(1)
-                }
-            }
-            .padding(10)
+            composerSection
         }
         .frame(width: 320)
         .background(editorSettings.uiTheme.panelBackground)

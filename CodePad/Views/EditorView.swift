@@ -92,6 +92,266 @@ struct EditorView: View {
         let removedCount: Int
     }
 
+    /// Tab bar (v1.8: diekstrak dari body — satu HStack raksasa
+    /// bikin compiler kehabisan waktu type-check; pelajaran v1.4.2).
+    private var tabBar: some View {
+        HStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    ForEach(fileStore.openTabs) { tab in
+                        EditorTabView(tab: tab, isActive: tab.id == fileStore.activeTabID)
+                    }
+                    if fileStore.openTabs.isEmpty {
+                        Text("Tidak ada file terbuka — pilih file di Explorer.")
+                            .font(.system(size: 12))
+                            .foregroundColor(Color(white: 0.55))
+                            .padding(.horizontal, 12)
+                            .frame(height: 35)
+                    }
+                }
+            }
+            // Tombol Run (v1.2): file .js/.py — Lokal = JS saja,
+            // Remote = Node/Python beneran di VPS. Panel terminal
+            // otomatis terbuka (ContentView) dan menjalankan file.
+            if let tab = fileStore.activeTab, !tab.isImage,
+               tab.file.fileExtension == "js" || tab.file.fileExtension == "py" {
+                Button {
+                    NotificationCenter.default.post(name: .runActiveFile, object: nil)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "play.fill").font(.system(size: 11))
+                        Text("Run").font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundColor(.green)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(Color.green.opacity(0.15))
+                    .cornerRadius(6)
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 4)
+                .help("Run file ini — .js: JS lokal (Node-shim); .py: Python lokal (Pyodide) atau Remote VPS")
+            }
+            // Tombol Go Live (v1.1): hanya saat tab aktif file HTML.
+            // Tap pertama = start server + buka preview; tap lagi
+            // saat server jalan = stop server. (Split editor v1.5 ada
+            // di bawah — kolom kanan HANYA tab yang berbeda dari kiri,
+            // jadi jebakan v1.0 dua WKWebView untuk tab yang sama
+            // tidak terjadi.)
+            if let tab = fileStore.activeTab, !tab.isImage,
+               tab.file.fileExtension == "html" || tab.file.fileExtension == "htm" {
+                Button {
+                    if liveServer.isRunning {
+                        NotificationCenter.default.post(name: .stopLiveServer, object: nil)
+                    } else {
+                        NotificationCenter.default.post(name: .goLive, object: nil)
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: liveServer.isRunning ? "stop.circle.fill" : "play.circle.fill")
+                            .font(.system(size: 12))
+                        Text(liveServer.isRunning ? "Stop" : "Go Live")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundColor(liveServer.isRunning ? .red : .green)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background((liveServer.isRunning ? Color.red : Color.green).opacity(0.15))
+                    .cornerRadius(6)
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 4)
+                .help(liveServer.isRunning ? "Stop Live Server" : "Go Live — jalankan preview HTML ini")
+            }
+            // Tombol Preview Markdown (v1.4): hanya file .md.
+            if let tab = fileStore.activeTab, !tab.isImage,
+               tab.file.fileExtension == "md" || tab.file.fileExtension == "markdown" {
+                Button {
+                    NotificationCenter.default.post(name: .toggleMarkdownPreview, object: nil)
+                } label: {
+                    Image(systemName: "eye")
+                        .font(.system(size: 12))
+                        .foregroundColor(Color(white: 0.6))
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                .help("Preview Markdown di panel kanan")
+            }
+            // Tombol Format Document (v1.4): formatter bawaan Monaco.
+            if let tab = fileStore.activeTab, !tab.isImage {
+                Button { requestFormat() } label: {
+                    Image(systemName: "paintbrush")
+                        .font(.system(size: 12))
+                        .foregroundColor(Color(white: 0.6))
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                .help("Format Document (Cmd+Shift+F)")
+            }
+            // Tombol Riwayat File (v1.4): snapshot sebelum perubahan AI.
+            if let tab = fileStore.activeTab, !tab.isImage {
+                Button {
+                    NotificationCenter.default.post(name: .showFileHistory, object: nil)
+                } label: {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 12))
+                        .foregroundColor(Color(white: 0.6))
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                .help("Riwayat file — pulihkan isi sebelum perubahan AI")
+            }
+            // Tombol Split Editor (v1.5): buka/tutup kolom kanan.
+            // Kolom kanan hanya menampilkan tab yang BERBEDA dari
+            // tab aktif kiri (aturan di SplitEditorView).
+            if fileStore.activeTab != nil {
+                Button {
+                    NotificationCenter.default.post(name: .toggleSplitEditor, object: nil)
+                } label: {
+                    Image(systemName: "sidebar.squares.right")
+                        .font(.system(size: 12))
+                        .foregroundColor(Color(white: 0.6))
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                .help("Split Editor Right — dua file berdampingan")
+            }
+            // Tombol Problems (v1.8): buka/tutup panel masalah file
+            // aktif (diagnostics Monaco + TODO/FIXME). Badge = jumlah
+            // masalah; merah kalau ada error.
+            if let tab = fileStore.activeTab, !tab.isImage, !tab.isVideo {
+                Button { showProblems.toggle() } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "exclamationmark.circle")
+                            .font(.system(size: 12))
+                        if !allProblems.isEmpty {
+                            Text("\(allProblems.count)")
+                                .font(.system(size: 10, weight: .bold))
+                        }
+                    }
+                    .foregroundColor(problemErrorCount > 0 ? .red : (showProblems ? .white : Color(white: 0.6)))
+                    .frame(height: 28)
+                    .padding(.horizontal, 4)
+                    .background(showProblems ? Color(white: 0.25) : Color.clear)
+                    .cornerRadius(6)
+                }
+                .buttonStyle(.plain)
+                .help(allProblems.isEmpty ? "Problems — tidak ada masalah di file ini" : "Problems — \(allProblems.count) masalah di file ini")
+            }
+            // Pesan hasil Format (v1.4): tampil 2 detik, lalu hilang.
+            if let msg = formatMessage {
+                Text(msg)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(formatMessageIsError ? .orange : .green)
+                    .lineLimit(1)
+                    .padding(.trailing, 4)
+            }
+            // Tombol Find (A1).
+            if let tab = fileStore.activeTab, !tab.isImage {
+                Button { toggleFind() } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 12))
+                        .foregroundColor(showFind ? .white : Color(white: 0.6))
+                        .frame(width: 28, height: 28)
+                        .background(showFind ? Color(white: 0.25) : Color.clear)
+                        .cornerRadius(6)
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 8)
+                .help("Cari di file (Cmd+F)")
+            }
+        }
+        .frame(height: 35)
+        .background(editorSettings.uiTheme.sidebarBackground)
+    }
+
+    /// Area editor (v1.8: diekstrak dari body — alasan sama).
+    private var editorArea: some View {
+        if let tab = fileStore.activeTab {
+            if tab.isImage {
+                // v0.3.1: preview gambar, bukan Monaco.
+                ImagePreviewView(tab: tab)
+            } else if tab.isVideo {
+                // v1.8: preview video (MP4/MOV/M4V), bukan Monaco.
+                VideoPreviewView(tab: tab)
+            } else {
+                VStack(spacing: 0) {
+                    MonacoWebView(
+                        text: Binding(
+                            get: { tab.content },
+                            set: { _ in }
+                        ),
+                        language: tab.language,
+                        onTextChange: { newText in
+                            fileStore.updateActiveTabContent(newText)
+                            // v1.7: ketikan user menghapus banner + garis
+                            // hijau. Echo dari apply sendiri diabaikan
+                            // sekali (lihat suppressDecorationClearOnce).
+                            if suppressDecorationClearOnce {
+                                suppressDecorationClearOnce = false
+                            } else if aiBanner != nil {
+                                clearAIBanner()
+                            }
+                        },
+                        onCursorChange: { line, col in
+                            guard var t = fileStore.activeTab else { return }
+                            t.cursorLine = line; t.cursorColumn = col
+                            fileStore.activeTab = t
+                        },
+                        revealLine: fileStore.pendingJumpLine,
+                        onRevealConsumed: { fileStore.pendingJumpLine = nil },
+                        formatToken: formatToken,
+                        onFormatConsumed: { formatToken = 0 },
+                        onFormatResult: { status, message in handleFormatResult(status: status, message: message) },
+                        goToLineToken: goToLineToken,
+                        goToLineValue: goToLineValue,
+                        onGoToLineConsumed: { goToLineToken = 0 },
+                        changedLines: changedLines,
+                        changedLinesToken: changedLinesToken,
+                        onChangedLinesConsumed: { changedLinesToken = 0 },
+                        onMarkersChange: { items in
+                            monacoProblems = items
+                            ProblemsStore.shared.update(from: allProblems)
+                        },
+                        suggestToken: suggestToken,
+                        onSuggestConsumed: { suggestToken = 0 }
+                    )
+                    // v0.3.1: satu WKWebView per tab. Sebelumnya satu web view
+                    // dipakai ulang untuk semua tab; saat ganti tab, konten
+                    // tab baru kadang tidak ter-push dan editor tampak kosong
+                    // (laporan Yoga: tab .xml terbuka tapi editor kosong).
+                    // Trade-off: ganti tab me-reload Monaco (isi dari cache
+                    // CDN/bundle, beberapa ratus ms), tapi isi tab dijamin benar.
+                    .id(tab.id)
+                    .background(editorSettings.uiTheme.editorBackground)
+                    // Problems panel (v1.8): di bawah editor, di dalam
+                    // kolom editor (bukan panel bawah ContentView —
+                    // supaya state problems tetap di sini, dekat Monaco).
+                    if showProblems {
+                        Divider().background(Color(white: 0.15))
+                        ProblemsPanel(problems: allProblems) { line in
+                            fileStore.pendingJumpLine = line
+                            if var t = fileStore.activeTab {
+                                t.cursorLine = line
+                                t.cursorColumn = 1
+                                fileStore.activeTab = t
+                            }
+                        }
+                        .frame(height: 160)
+                    }
+                }
+            }
+        } else {
+            // v1.6: Welcome page beneran (logo + Open Folder / New
+            // File / Open File… + Recent + shortcut) — pengganti
+            // placeholder basi "CodePad v1.3.1". Tampil saat first
+            // launch (onAppear di ContentView tidak lagi auto-buka
+            // README) maupun saat tab TERAKHIR ditutup: activeTab
+            // nil → cabang ini, Monaco lama ikut terhapus dari
+            // hierarki (di-key .id(tab.id)), jadi kode lama tidak
+            // bisa "nempel" seperti bug LuminaCode.
+            WelcomeView()
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // --- Breadcrumbs (A3): root > subfolder > ... > file ---
@@ -101,172 +361,7 @@ struct EditorView: View {
             }
 
             // --- Tab bar ---
-            HStack(spacing: 0) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 0) {
-                        ForEach(fileStore.openTabs) { tab in
-                            EditorTabView(tab: tab, isActive: tab.id == fileStore.activeTabID)
-                        }
-                        if fileStore.openTabs.isEmpty {
-                            Text("Tidak ada file terbuka — pilih file di Explorer.")
-                                .font(.system(size: 12))
-                                .foregroundColor(Color(white: 0.55))
-                                .padding(.horizontal, 12)
-                                .frame(height: 35)
-                        }
-                    }
-                }
-                // Tombol Run (v1.2): file .js/.py — Lokal = JS saja,
-                // Remote = Node/Python beneran di VPS. Panel terminal
-                // otomatis terbuka (ContentView) dan menjalankan file.
-                if let tab = fileStore.activeTab, !tab.isImage,
-                   tab.file.fileExtension == "js" || tab.file.fileExtension == "py" {
-                    Button {
-                        NotificationCenter.default.post(name: .runActiveFile, object: nil)
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "play.fill").font(.system(size: 11))
-                            Text("Run").font(.system(size: 11, weight: .semibold))
-                        }
-                        .foregroundColor(.green)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(Color.green.opacity(0.15))
-                        .cornerRadius(6)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.trailing, 4)
-                    .help("Run file ini — .js: JS lokal (Node-shim); .py: Python lokal (Pyodide) atau Remote VPS")
-                }
-                // Tombol Go Live (v1.1): hanya saat tab aktif file HTML.
-                // Tap pertama = start server + buka preview; tap lagi
-                // saat server jalan = stop server. (Split editor v1.5 ada
-                // di bawah — kolom kanan HANYA tab yang berbeda dari kiri,
-                // jadi jebakan v1.0 dua WKWebView untuk tab yang sama
-                // tidak terjadi.)
-                if let tab = fileStore.activeTab, !tab.isImage,
-                   tab.file.fileExtension == "html" || tab.file.fileExtension == "htm" {
-                    Button {
-                        if liveServer.isRunning {
-                            NotificationCenter.default.post(name: .stopLiveServer, object: nil)
-                        } else {
-                            NotificationCenter.default.post(name: .goLive, object: nil)
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: liveServer.isRunning ? "stop.circle.fill" : "play.circle.fill")
-                                .font(.system(size: 12))
-                            Text(liveServer.isRunning ? "Stop" : "Go Live")
-                                .font(.system(size: 11, weight: .semibold))
-                        }
-                        .foregroundColor(liveServer.isRunning ? .red : .green)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background((liveServer.isRunning ? Color.red : Color.green).opacity(0.15))
-                        .cornerRadius(6)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.trailing, 4)
-                    .help(liveServer.isRunning ? "Stop Live Server" : "Go Live — jalankan preview HTML ini")
-                }
-                // Tombol Preview Markdown (v1.4): hanya file .md.
-                if let tab = fileStore.activeTab, !tab.isImage,
-                   tab.file.fileExtension == "md" || tab.file.fileExtension == "markdown" {
-                    Button {
-                        NotificationCenter.default.post(name: .toggleMarkdownPreview, object: nil)
-                    } label: {
-                        Image(systemName: "eye")
-                            .font(.system(size: 12))
-                            .foregroundColor(Color(white: 0.6))
-                            .frame(width: 28, height: 28)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Preview Markdown di panel kanan")
-                }
-                // Tombol Format Document (v1.4): formatter bawaan Monaco.
-                if let tab = fileStore.activeTab, !tab.isImage {
-                    Button { requestFormat() } label: {
-                        Image(systemName: "paintbrush")
-                            .font(.system(size: 12))
-                            .foregroundColor(Color(white: 0.6))
-                            .frame(width: 28, height: 28)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Format Document (Cmd+Shift+F)")
-                }
-                // Tombol Riwayat File (v1.4): snapshot sebelum perubahan AI.
-                if let tab = fileStore.activeTab, !tab.isImage {
-                    Button {
-                        NotificationCenter.default.post(name: .showFileHistory, object: nil)
-                    } label: {
-                        Image(systemName: "clock.arrow.circlepath")
-                            .font(.system(size: 12))
-                            .foregroundColor(Color(white: 0.6))
-                            .frame(width: 28, height: 28)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Riwayat file — pulihkan isi sebelum perubahan AI")
-                }
-                // Tombol Split Editor (v1.5): buka/tutup kolom kanan.
-                // Kolom kanan hanya menampilkan tab yang BERBEDA dari
-                // tab aktif kiri (aturan di SplitEditorView).
-                if fileStore.activeTab != nil {
-                    Button {
-                        NotificationCenter.default.post(name: .toggleSplitEditor, object: nil)
-                    } label: {
-                        Image(systemName: "sidebar.squares.right")
-                            .font(.system(size: 12))
-                            .foregroundColor(Color(white: 0.6))
-                            .frame(width: 28, height: 28)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Split Editor Right — dua file berdampingan")
-                }
-                // Tombol Problems (v1.8): buka/tutup panel masalah file
-                // aktif (diagnostics Monaco + TODO/FIXME). Badge = jumlah
-                // masalah; merah kalau ada error.
-                if let tab = fileStore.activeTab, !tab.isImage, !tab.isVideo {
-                    Button { showProblems.toggle() } label: {
-                        HStack(spacing: 3) {
-                            Image(systemName: "exclamationmark.circle")
-                                .font(.system(size: 12))
-                            if !allProblems.isEmpty {
-                                Text("\(allProblems.count)")
-                                    .font(.system(size: 10, weight: .bold))
-                            }
-                        }
-                        .foregroundColor(problemErrorCount > 0 ? .red : (showProblems ? .white : Color(white: 0.6)))
-                        .frame(height: 28)
-                        .padding(.horizontal, 4)
-                        .background(showProblems ? Color(white: 0.25) : Color.clear)
-                        .cornerRadius(6)
-                    }
-                    .buttonStyle(.plain)
-                    .help(allProblems.isEmpty ? "Problems — tidak ada masalah di file ini" : "Problems — \(allProblems.count) masalah di file ini")
-                }
-                // Pesan hasil Format (v1.4): tampil 2 detik, lalu hilang.
-                if let msg = formatMessage {
-                    Text(msg)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(formatMessageIsError ? .orange : .green)
-                        .lineLimit(1)
-                        .padding(.trailing, 4)
-                }
-                // Tombol Find (A1).
-                if let tab = fileStore.activeTab, !tab.isImage {
-                    Button { toggleFind() } label: {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 12))
-                            .foregroundColor(showFind ? .white : Color(white: 0.6))
-                            .frame(width: 28, height: 28)
-                            .background(showFind ? Color(white: 0.25) : Color.clear)
-                            .cornerRadius(6)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.trailing, 8)
-                    .help("Cari di file (Cmd+F)")
-                }
-            }
-            .frame(height: 35)
-            .background(editorSettings.uiTheme.sidebarBackground)
+            tabBar
             Divider().background(Color(white: 0.15))
 
             // --- Find bar (A1) ---
@@ -282,91 +377,7 @@ struct EditorView: View {
             }
 
             // --- Editor ---
-            if let tab = fileStore.activeTab {
-                if tab.isImage {
-                    // v0.3.1: preview gambar, bukan Monaco.
-                    ImagePreviewView(tab: tab)
-                } else if tab.isVideo {
-                    // v1.8: preview video (MP4/MOV/M4V), bukan Monaco.
-                    VideoPreviewView(tab: tab)
-                } else {
-                    VStack(spacing: 0) {
-                        MonacoWebView(
-                            text: Binding(
-                                get: { tab.content },
-                                set: { _ in }
-                            ),
-                            language: tab.language,
-                            onTextChange: { newText in
-                                fileStore.updateActiveTabContent(newText)
-                                // v1.7: ketikan user menghapus banner + garis
-                                // hijau. Echo dari apply sendiri diabaikan
-                                // sekali (lihat suppressDecorationClearOnce).
-                                if suppressDecorationClearOnce {
-                                    suppressDecorationClearOnce = false
-                                } else if aiBanner != nil {
-                                    clearAIBanner()
-                                }
-                            },
-                            onCursorChange: { line, col in
-                                guard var t = fileStore.activeTab else { return }
-                                t.cursorLine = line; t.cursorColumn = col
-                                fileStore.activeTab = t
-                            },
-                            revealLine: fileStore.pendingJumpLine,
-                            onRevealConsumed: { fileStore.pendingJumpLine = nil },
-                            formatToken: formatToken,
-                            onFormatConsumed: { formatToken = 0 },
-                            onFormatResult: { status, message in handleFormatResult(status: status, message: message) },
-                            goToLineToken: goToLineToken,
-                            goToLineValue: goToLineValue,
-                            onGoToLineConsumed: { goToLineToken = 0 },
-                            changedLines: changedLines,
-                            changedLinesToken: changedLinesToken,
-                            onChangedLinesConsumed: { changedLinesToken = 0 },
-                            onMarkersChange: { items in
-                                monacoProblems = items
-                                ProblemsStore.shared.update(from: allProblems)
-                            },
-                            suggestToken: suggestToken,
-                            onSuggestConsumed: { suggestToken = 0 }
-                        )
-                        // v0.3.1: satu WKWebView per tab. Sebelumnya satu web view
-                        // dipakai ulang untuk semua tab; saat ganti tab, konten
-                        // tab baru kadang tidak ter-push dan editor tampak kosong
-                        // (laporan Yoga: tab .xml terbuka tapi editor kosong).
-                        // Trade-off: ganti tab me-reload Monaco (isi dari cache
-                        // CDN/bundle, beberapa ratus ms), tapi isi tab dijamin benar.
-                        .id(tab.id)
-                        .background(editorSettings.uiTheme.editorBackground)
-                        // Problems panel (v1.8): di bawah editor, di dalam
-                        // kolom editor (bukan panel bawah ContentView —
-                        // supaya state problems tetap di sini, dekat Monaco).
-                        if showProblems {
-                            Divider().background(Color(white: 0.15))
-                            ProblemsPanel(problems: allProblems) { line in
-                                fileStore.pendingJumpLine = line
-                                if var t = fileStore.activeTab {
-                                    t.cursorLine = line
-                                    t.cursorColumn = 1
-                                    fileStore.activeTab = t
-                                }
-                            }
-                            .frame(height: 160)
-                        }
-                    }
-                }
-            } else {
-                // v1.6: Welcome page beneran (logo + Open Folder / New
-                // File / Open File… + Recent + shortcut) — pengganti
-                // placeholder basi "CodePad v1.3.1". Tampil saat first
-                // launch (onAppear di ContentView tidak lagi auto-buka
-                // README) maupun saat tab TERAKHIR ditutup: activeTab
-                // nil → cabang ini, Monaco lama ikut terhapus dari
-                // hierarki (di-key .id(tab.id)), jadi kode lama tidak
-                // bisa "nempel" seperti bug LuminaCode.
-                WelcomeView()
-            }
+            editorArea
         }
         .onReceive(NotificationCenter.default.publisher(for: .toggleFind)) { _ in
             toggleFind()
