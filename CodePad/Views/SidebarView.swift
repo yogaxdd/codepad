@@ -93,6 +93,8 @@ struct SidebarView: View {
     @State private var newName = ""
     @State private var expandedFolders: Set<UUID> = []
     @State private var searchText = ""
+    // v1.9 — folder yang di-highlight dari breadcrumb (biru 2,5 detik).
+    @State private var highlightedFolderID: UUID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -187,6 +189,43 @@ struct SidebarView: View {
         .onReceive(NotificationCenter.default.publisher(for: .openFolderPicker)) { _ in
             showingDocumentPicker = true
         }
+        // v1.9 — breadcrumb: buka folder di Explorer (expand rantai
+        // folder + highlight 2,5 detik). selected dipaksa ke Explorer
+        // supaya hasilnya terlihat kalau Sidebar sedang di tab lain.
+        .onReceive(NotificationCenter.default.publisher(for: .expandFolderInExplorer)) { note in
+            guard let path = note.userInfo?["path"] as? String else { return }
+            expandFolderChain(path: path)
+        }
+    }
+
+    /// Expand rantai folder menuju `path` di Explorer (v1.9, dari
+    /// breadcrumb). FileItem.id dibuat baru tiap refresh, jadi rantai
+    /// dicari dari rootItems saat ini berdasarkan NAMA per segmen —
+    /// bukan dari id yang disimpan. Folder yang tidak ketemu (mis.
+    /// sudah dihapus) diabaikan diam-diam.
+    private func expandFolderChain(path: String) {
+        let root = fileStore.rootURL.path
+        guard path.hasPrefix(root) else { return }
+        var rel = String(path.dropFirst(root.count))
+        if rel.hasPrefix("/") { rel.removeFirst() }
+        let parts = rel.split(separator: "/").map(String.init)
+        // Root sendiri: tidak ada yang di-expand, cukup tampilkan Explorer.
+        selected = .explorer
+        guard !parts.isEmpty else { return }
+        var items = fileStore.rootItems
+        var targetID: UUID?
+        for part in parts {
+            guard let hit = items.first(where: { $0.isDirectory && $0.name == part }) else { return }
+            expandedFolders.insert(hit.id)
+            targetID = hit.id
+            items = hit.children ?? []
+        }
+        highlightedFolderID = targetID
+        // Highlight hilang sendiri setelah 2,5 detik.
+        let id = targetID
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+            if highlightedFolderID == id { highlightedFolderID = nil }
+        }
     }
 
     private var explorerBody: some View {
@@ -269,7 +308,8 @@ struct SidebarView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(filteredItems) { item in
-                        ExplorerRow(item: item, depth: 0, expanded: $expandedFolders)
+                        ExplorerRow(item: item, depth: 0, expanded: $expandedFolders,
+                                    highlightedID: highlightedFolderID)
                     }
                     if filteredItems.isEmpty {
                         Text("Tidak ada file.")
@@ -538,6 +578,8 @@ private struct ExplorerRow: View {
     let item: FileItem
     let depth: Int
     @Binding var expanded: Set<UUID>
+    /// v1.9 — id folder yang di-highlight dari breadcrumb (nil = tidak ada).
+    var highlightedID: UUID? = nil
     @State private var showDeleteConfirm = false
     @State private var showRenameAlert = false
     @State private var renameName = ""
@@ -570,6 +612,8 @@ private struct ExplorerRow: View {
                 .padding(.vertical, 4)
                 .padding(.trailing, 8)
                 .contentShape(Rectangle())
+                // v1.9 — highlight biru dari breadcrumb (2,5 detik).
+                .background(highlightedID == item.id ? Color.blue.opacity(0.25) : Color.clear)
             }
             .buttonStyle(.plain)
             // v1.8 — drag file ke panel AI (jadi lampiran @-mention).
@@ -607,9 +651,16 @@ private struct ExplorerRow: View {
             }
             if item.isDirectory, expanded.contains(item.id), let kids = item.children {
                 ForEach(kids) { child in
-                    ExplorerRow(item: child, depth: depth + 1, expanded: $expanded)
+                    ExplorerRow(item: child, depth: depth + 1, expanded: $expanded,
+                                highlightedID: highlightedID)
                 }
             }
         }
     }
+}
+
+extension Notification.Name {
+    /// Buka folder di Explorer dari breadcrumb (v1.9): userInfo ["path": String].
+    /// Didefinisikan sekali di sini — jangan didefinisikan ulang di file lain.
+    static let expandFolderInExplorer = Notification.Name("CodePad.expandFolderInExplorer")
 }

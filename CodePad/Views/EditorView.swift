@@ -617,8 +617,14 @@ struct EditorView: View {
                         }
                         if let folderPath = segment.folderPath {
                             Button {
+                                // v1.9 — tap segmen folder = buka folder itu
+                                // di Explorer (expand rantai + highlight).
+                                // Path tetap disalin seperti sebelumnya.
                                 UIPasteboard.general.string = folderPath
                                 copiedPath = folderPath
+                                NotificationCenter.default.post(
+                                    name: .expandFolderInExplorer, object: nil,
+                                    userInfo: ["path": folderPath])
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                                     if copiedPath == folderPath { copiedPath = nil }
                                 }
@@ -628,7 +634,7 @@ struct EditorView: View {
                                     .foregroundColor(Color(white: 0.75))
                             }
                             .buttonStyle(.plain)
-                            .help("Tap untuk menyalin path: \(folderPath)")
+                            .help("Tap untuk membuka folder ini di Explorer (path juga disalin)")
                         } else {
                             Text(segment.name)
                                 .font(.system(size: 12, weight: .semibold))

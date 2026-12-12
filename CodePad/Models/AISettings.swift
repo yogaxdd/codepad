@@ -55,6 +55,14 @@ final class AISettings: ObservableObject {
     @Published var autoApply: Bool {
         didSet { UserDefaults.standard.set(autoApply, forKey: "codepad.ai.autoApply") }
     }
+    /// Agent Mode ala opencode (v1.9, port LuminaCode v2.7): kalau ON,
+    /// AI melihat struktur folder project, bisa membaca file lewat
+    /// [READ: path] dan menjalankan perintah lewat [RUN: perintah] —
+    /// perintah baca saja auto-jalan, yang lain minta Izinkan/Tolak,
+    /// perintah berbahaya ditolak. Default OFF (chat biasa v1.7/v1.8).
+    @Published var agentMode: Bool {
+        didSet { UserDefaults.standard.set(agentMode, forKey: "codepad.ai.agentMode") }
+    }
     /// Hasil GET /v1/models terakhir — hanya info verifikasi koneksi,
     /// BUKAN sumber daftar picker (picker = gptModels di atas).
     @Published var availableModels: [String] = []
@@ -81,6 +89,10 @@ final class AISettings: ObservableObject {
         // yang jalan sampai user sengaja menyalakannya.
         self.autoApply = UserDefaults.standard.object(forKey: "codepad.ai.autoApply") == nil
             ? false : UserDefaults.standard.bool(forKey: "codepad.ai.autoApply")
+        // Agent Mode default OFF — chat biasa yang jalan sampai user
+        // sengaja menyalakannya (sama seperti auto-apply).
+        self.agentMode = UserDefaults.standard.object(forKey: "codepad.ai.agentMode") == nil
+            ? false : UserDefaults.standard.bool(forKey: "codepad.ai.agentMode")
     }
 
     /// Base URL without a trailing slash, for building /v1/... paths.

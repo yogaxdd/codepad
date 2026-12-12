@@ -52,6 +52,12 @@ struct AIAgentPanel: View {
     // v1.8 — perintah "/" (slash commands): daftar perintah yang
     // muncul saat input diawali "/"; tap/Enter = kirim prompt lengkap.
     @State private var slashSelectedIndex = 0
+    // v1.9 — Agent Mode: log aktivitas (AI membaca file / menjalankan
+    // perintah, tampil di bawah pesan), kartu persetujuan [RUN:] yang
+    // menunggu Izinkan/Tolak, dan state loop yang tertunda.
+    @State private var agentLog: [String] = []
+    @State private var pendingRuns: [PendingRun] = []
+    @State private var agentLoop: AgentLoopState?
 
     /// Perintah "/" (v1.8): kata kunci, deskripsi, dan prompt lengkap
     /// yang dikirim (prompt selalu menyertakan file aktif sebagai
@@ -101,6 +107,39 @@ struct AIAgentPanel: View {
     private static let maxAttachedFileChars = 100_000
 
     private let suggestions = ["Jelaskan file ini", "Cari bug di file ini", "Buatkan fungsi sorting"]
+
+    /// Satu permintaan [RUN:] yang menunggu Izinkan/Tolak (v1.9).
+    /// `kind` menyimpan payload yang akan dijalankan (kode Python/JS
+    /// atau perintah shell) — dipisah dari `command` (teks asli untuk
+    /// tampilan) supaya eksekusi tidak perlu parse ulang.
+    private struct PendingRun: Identifiable {
+        let id = UUID()
+        let command: String
+        let kind: AgentMode.RunKind
+
+        var kindLabel: String {
+            switch kind {
+            case .readOnly: return "Baca saja"
+            case .python: return "Python (iPad)"
+            case .js: return "JavaScript (iPad)"
+            case .remote: return "Remote (VPS)"
+            }
+        }
+    }
+
+    /// State loop agent yang sedang menunggu keputusan Izinkan/Tolak
+    /// (v1.9). Disimpan supaya loop bisa dilanjutkan setelah user
+    /// memutuskan — tanpa ini, output perintah yang sudah disetujui
+    /// dan konteks percakapan hilang begitu kartu muncul.
+    private struct AgentLoopState {
+        var apiMessages: [NineRouterService.ChatMessage]
+        var roundsUsed: Int
+        var collectedOutputs: [String]
+        var targetTabID: UUID?
+        var targetTabContent: String?
+        var targetTabURL: URL?
+        var targetTabName: String?
+    }
 
     /// Header panel AI (v1.8: diekstrak dari body — body terlalu besar
     /// untuk type-checker; pelajaran v1.4.2).
@@ -205,6 +244,25 @@ struct AIAgentPanel: View {
                         }
                         .padding(.top, 4)
                     }
+                    // v1.9 — Agent Mode: log aktivitas (AI membaca file /
+                    // menjalankan perintah) — teks kecil abu, bukan
+                    // bubble pesan (tidak ikut terkirim ke model).
+                    if !agentLog.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(Array(agentLog.enumerated()), id: \.offset) { _, line in
+                                Text(line)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundColor(Color(white: 0.55))
+                            }
+                        }
+                        .padding(.top, 4)
+                    }
+                    // v1.9 — kartu persetujuan [RUN:] yang menunggu
+                    // Izinkan/Tolak. Perintah BELUM dijalankan saat kartu
+                    // ini tampil.
+                    ForEach(pendingRuns) { pending in
+                        agentRunCard(pending)
+                    }
                     if let err = errorText {
                         Text(err).font(.system(size: 12)).foregroundColor(.red).padding(.top, 4)
                     }
@@ -212,6 +270,35 @@ struct AIAgentPanel: View {
                 .padding(12)
             }
         }
+    }
+
+    /// Kartu persetujuan [RUN:] (v1.9) — muncul SEBELUM perintah
+    /// dijalankan. Izinkan = jalankan + kirim output ke model;
+    /// Tolak = beri tahu model perintah itu ditolak, lanjut tanpa itu.
+    @ViewBuilder private func agentRunCard(_ pending: PendingRun) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "terminal").font(.system(size: 11)).foregroundColor(.yellow)
+                Text("AI mau menjalankan perintah (\(pending.kindLabel))")
+                    .font(.system(size: 12, weight: .semibold)).foregroundColor(.white)
+            }
+            Text(pending.command)
+                .font(.system(size: 12, design: .monospaced)).foregroundColor(.white)
+                .textSelection(.enabled)
+            HStack(spacing: 8) {
+                Button("Izinkan") { decideRun(pending, allow: true) }
+                    .font(.system(size: 12, weight: .semibold)).foregroundColor(.green)
+                Button("Tolak") { decideRun(pending, allow: false) }
+                    .font(.system(size: 12)).foregroundColor(.red)
+                Spacer()
+                Text("Output dikirim balik ke AI.")
+                    .font(.system(size: 11)).foregroundColor(Color(white: 0.55))
+            }
+        }
+        .padding(10)
+        .background(Color.yellow.opacity(0.12))
+        .cornerRadius(8)
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.yellow.opacity(0.4), lineWidth: 1))
     }
 
     /// Tombol Apply/Copy/Diff jawaban terakhir (v1.8: diekstrak dari body — body terlalu besar
@@ -405,6 +492,38 @@ struct AIAgentPanel: View {
         .padding(10)
     }
 
+    /// Toggle AI di atas pesan (v1.9: diekstrak dari body — body terlalu
+    /// besar untuk type-checker; pelajaran v1.4.2).
+    @ViewBuilder private var aiTogglesSection: some View {
+        Toggle("Sertakan file aktif sebagai konteks", isOn: $aiSettings.includeActiveFile)
+            .font(.system(size: 11)).foregroundColor(Color(white: 0.7))
+            .padding(.horizontal, 12).padding(.vertical, 8)
+
+        // v1.7 — Auto-apply: jawaban AI yang berisi file utuh langsung
+        // diterapkan ke file aktif (tanpa buka sheet Diff dulu), plus
+        // banner "Urungkan" + garis hijau di editor. Default OFF.
+        Toggle("Auto-apply — terapkan perubahan AI langsung", isOn: $aiSettings.autoApply)
+            .font(.system(size: 11)).foregroundColor(Color(white: 0.7))
+            .padding(.horizontal, 12).padding(.vertical, 8)
+        if aiSettings.autoApply {
+            Text("ON: perubahan AI langsung masuk ke file aktif. Kalau kamu pindah tab atau mengedit file saat AI membalas, auto-apply dibatalkan supaya file yang salah tidak tertimpa — pakai \"Lihat Diff\" manual.")
+                .font(.system(size: 11)).foregroundColor(.green)
+                .padding(.horizontal, 12).padding(.bottom, 8)
+        }
+
+        // v1.9 — Agent Mode ala opencode (port LuminaCode v2.7): AI
+        // melihat struktur folder, bisa [READ:] file dan [RUN:]
+        // perintah. Default OFF (chat biasa v1.7/v1.8).
+        Toggle("Agent Mode — AI bisa baca file & jalankan perintah", isOn: $aiSettings.agentMode)
+            .font(.system(size: 11)).foregroundColor(Color(white: 0.7))
+            .padding(.horizontal, 12).padding(.vertical, 8)
+        if aiSettings.agentMode {
+            Text("ON: AI melihat struktur folder project dan bisa [READ:] file (maks 5 file/ronde) serta [RUN:] perintah — perintah baca saja (ls, pwd, cat) langsung jalan; Python/JS/Remote minta Izinkan/Tolak dulu; perintah berbahaya (rm, format, curl) ditolak otomatis. Maks 3 ronde per pesan.")
+                .font(.system(size: 11)).foregroundColor(.green)
+                .padding(.horizontal, 12).padding(.bottom, 8)
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // Header
@@ -412,21 +531,7 @@ struct AIAgentPanel: View {
             .padding(.horizontal, 12).padding(.vertical, 10)
             Divider().background(Color(white: 0.2))
 
-            Toggle("Sertakan file aktif sebagai konteks", isOn: $aiSettings.includeActiveFile)
-                .font(.system(size: 11)).foregroundColor(Color(white: 0.7))
-                .padding(.horizontal, 12).padding(.vertical, 8)
-
-            // v1.7 — Auto-apply: jawaban AI yang berisi file utuh langsung
-            // diterapkan ke file aktif (tanpa buka sheet Diff dulu), plus
-            // banner "Urungkan" + garis hijau di editor. Default OFF.
-            Toggle("Auto-apply — terapkan perubahan AI langsung", isOn: $aiSettings.autoApply)
-                .font(.system(size: 11)).foregroundColor(Color(white: 0.7))
-                .padding(.horizontal, 12).padding(.vertical, 8)
-            if aiSettings.autoApply {
-                Text("ON: perubahan AI langsung masuk ke file aktif. Kalau kamu pindah tab atau mengedit file saat AI membalas, auto-apply dibatalkan supaya file yang salah tidak tertimpa — pakai \"Lihat Diff\" manual.")
-                    .font(.system(size: 11)).foregroundColor(.green)
-                    .padding(.horizontal, 12).padding(.bottom, 8)
-            }
+            aiTogglesSection
 
             if !aiSettings.isConfigured {
                 Text("Belum dikonfigurasi: isi Base URL 9router (IP Tailscale laptop, contoh http://100.64.0.5:20128/v1) + API Key di Settings.")
@@ -670,6 +775,237 @@ struct AIAgentPanel: View {
             "removedCount": applied.removedCount, "fileName": fileName, "fileURL": url])
     }
 
+    // MARK: - v1.9: Agent Mode ala opencode
+
+    /// Tambah satu baris ke log aktivitas agent (maks 50 baris, yang
+    /// lama dibuang — log hanya tampilan, tidak ikut terkirim ke model).
+    private func logAgent(_ line: String) {
+        agentLog.append(line)
+        if agentLog.count > 50 { agentLog.removeFirst(agentLog.count - 50) }
+    }
+
+    /// Setelah AI selesai membalas: Agent Mode ON → jalankan loop
+    /// [READ:]/[RUN:]; OFF → langsung coba auto-apply (v1.7).
+    /// Dipanggil dari dua tempat (streaming selesai + fallback
+    /// non-streaming) supaya tidak ada jalur yang lupa.
+    private func finishReply(reply: String, apiMessages: [NineRouterService.ChatMessage],
+                             targetTabID: UUID?, targetTabContent: String?,
+                             targetTabURL: URL?, targetTabName: String?) {
+        if aiSettings.agentMode {
+            Task {
+                await runAgentLoop(reply: reply, apiMessages: apiMessages, roundsUsed: 0,
+                                   targetTabID: targetTabID, targetTabContent: targetTabContent,
+                                   targetTabURL: targetTabURL, targetTabName: targetTabName)
+            }
+        } else {
+            maybeAutoApply(reply: reply, tabID: targetTabID, oldContent: targetTabContent,
+                           url: targetTabURL, fileName: targetTabName)
+        }
+    }
+
+    /// Satu ronde loop agent: dari jawaban AI terakhir, proses [READ:]
+    /// (auto) + [RUN:] (baca saja auto, sisanya minta izin). Kalau ada
+    /// [RUN:] yang butuh izin, loop BERHENTI di sini dan state disimpan
+    /// di `agentLoop` — dilanjutkan decideRun/resumeAgentLoopIfReady.
+    /// Kalau tidak ada yang perlu dilanjutkan, loop selesai dan
+    /// auto-apply (v1.7) dicoba untuk jawaban terakhir.
+    /// Follow-up ke model memakai chat() non-streaming (bukan streaming):
+    /// jawaban lanjutan biasanya pendek dan tidak perlu delta per kata;
+    /// satu panggilan utuh juga lebih mudah di-retry kalau gagal.
+    private func runAgentLoop(reply: String, apiMessages: [NineRouterService.ChatMessage],
+                              roundsUsed: Int, targetTabID: UUID?, targetTabContent: String?,
+                              targetTabURL: URL?, targetTabName: String?) async {
+        var msgs = apiMessages
+        msgs.append(.init(role: "assistant", content: reply))
+        var currentReply = reply
+        var rounds = roundsUsed
+        while rounds < AgentMode.maxRounds {
+            rounds += 1
+            // --- [READ:] — auto, tanpa persetujuan (baca file aman).
+            let reads = AgentMode.extractReads(from: currentReply)
+            var readContext = ""
+            var readNotes: [String] = []
+            for path in reads.prefix(AgentMode.maxReadsPerRound) {
+                guard let url = AgentMode.resolveReadPath(path, rootURL: fileStore.rootURL) else {
+                    readNotes.append("READ ditolak (di luar project): \(path)")
+                    continue
+                }
+                guard let content = AgentMode.readTextFile(at: url) else {
+                    readNotes.append("READ gagal dibaca (bukan file teks?): \(path)")
+                    continue
+                }
+                await MainActor.run { logAgent("AI membaca \(path)") }
+                readContext += "\n\nIsi file \(path):\n```\n\(content)\n```"
+            }
+            if reads.count > AgentMode.maxReadsPerRound {
+                readNotes.append("Hanya \(AgentMode.maxReadsPerRound) file pertama yang dibaca (maks per ronde).")
+            }
+            // --- [RUN:] — klasifikasikan; baca saja auto, sisanya izin.
+            let runs = AgentMode.extractRuns(from: currentReply)
+            var runOutputs: [String] = []
+            var needsApproval: [PendingRun] = []
+            for cmd in runs.prefix(AgentMode.maxRunsPerRound) {
+                switch AgentMode.classifyRun(cmd) {
+                case .blocked(let reason):
+                    runOutputs.append("Perintah DITOLAK: [RUN: \(cmd)] — \(reason)")
+                    await MainActor.run { logAgent("Perintah ditolak: \(cmd)") }
+                case .run(.readOnly):
+                    let out = AgentMode.executeReadOnly(cmd, rootURL: fileStore.rootURL)
+                    runOutputs.append("Output [RUN: \(cmd)] (auto — perintah baca saja):\n\(out)")
+                    await MainActor.run { logAgent("▶ \(cmd)") }
+                case .run(.python(let code)):
+                    needsApproval.append(PendingRun(command: cmd, kind: .python(code)))
+                case .run(.js(let code)):
+                    needsApproval.append(PendingRun(command: cmd, kind: .js(code)))
+                case .run(.remote(let c)):
+                    if TerminalSettings.shared.isRunnerConfigured {
+                        needsApproval.append(PendingRun(command: cmd, kind: .remote(c)))
+                    } else {
+                        runOutputs.append("Perintah tidak bisa dijalankan: [RUN: \(cmd)] — Remote Runner belum dikonfigurasi (isi Runner URL + Token di Settings → Terminal / Runner).")
+                    }
+                }
+            }
+            if runs.count > AgentMode.maxRunsPerRound {
+                runOutputs.append("Hanya \(AgentMode.maxRunsPerRound) perintah pertama yang diproses (maks per ronde).")
+            }
+            // --- Ada yang butuh izin → PAUSE loop, simpan state.
+            if !needsApproval.isEmpty {
+                let collected = readNotes
+                    + (readContext.isEmpty ? [] : ["Hasil [READ:]:\(readContext)"])
+                    + runOutputs
+                await MainActor.run {
+                    pendingRuns = needsApproval
+                    agentLoop = AgentLoopState(apiMessages: msgs, roundsUsed: rounds,
+                                               collectedOutputs: collected,
+                                               targetTabID: targetTabID,
+                                               targetTabContent: targetTabContent,
+                                               targetTabURL: targetTabURL,
+                                               targetTabName: targetTabName)
+                }
+                return
+            }
+            // --- Tidak ada yang perlu dilanjutkan? Selesai.
+            var followUp = ""
+            if !readNotes.isEmpty { followUp += readNotes.joined(separator: "\n") + "\n" }
+            if !readContext.isEmpty { followUp += "Hasil [READ:]:\(readContext)\n" }
+            if !runOutputs.isEmpty { followUp += runOutputs.joined(separator: "\n\n") + "\n" }
+            guard !followUp.isEmpty else { break }
+            // Cap konteks total — kalau sudah >200 ribu karakter, isi
+            // READ tidak ikut lagi (loop tetap jalan dengan catatan).
+            let totalChars = msgs.reduce(0) { $0 + $1.content.count } + followUp.count
+            if totalChars > AgentMode.maxContextChars {
+                followUp = readNotes.joined(separator: "\n")
+                    + "\n(Konteks file dipotong — batas \(AgentMode.maxContextChars) karakter tercapai.)\n"
+                    + "Lanjutkan jawabanmu dengan konteks yang sudah ada."
+            } else {
+                followUp += "\nLanjutkan jawabanmu dengan konteks di atas. Kalau perlu membaca file lain pakai [READ: path], kalau perlu menjalankan perintah pakai [RUN: perintah]."
+            }
+            msgs.append(.init(role: "user", content: followUp))
+            let next: String
+            do {
+                next = try await NineRouterService.chat(settings: aiSettings, model: aiSettings.model, messages: msgs)
+            } catch {
+                await MainActor.run { errorText = "Agent Mode gagal lanjut: \(error.localizedDescription)" }
+                break
+            }
+            await MainActor.run { messages.append(ChatEntry(role: "assistant", text: next)) }
+            msgs.append(.init(role: "assistant", content: next))
+            currentReply = next
+        }
+        // Loop selesai (habis ronde / tidak ada [READ:]/[RUN:] lagi) —
+        // auto-apply v1.7 dicoba untuk jawaban terakhir.
+        let finalReply = currentReply
+        await MainActor.run {
+            maybeAutoApply(reply: finalReply, tabID: targetTabID, oldContent: targetTabContent,
+                           url: targetTabURL, fileName: targetTabName)
+        }
+    }
+
+    /// Izinkan / Tolak satu kartu [RUN:] (v1.9). Saat kartu terakhir
+    /// diputuskan, loop dilanjutkan otomatis dengan output yang
+    /// terkumpul (atau catatan penolakan).
+    private func decideRun(_ pending: PendingRun, allow: Bool) {
+        pendingRuns.removeAll { $0.id == pending.id }
+        guard allow else {
+            logAgent("Perintah ditolak: \(pending.command)")
+            agentLoop?.collectedOutputs.append(
+                "Perintah [RUN: \(pending.command)] DITOLAK oleh user — lanjutkan tanpa perintah itu.")
+            resumeAgentLoopIfReady()
+            return
+        }
+        let kind = pending.kind
+        let command = pending.command
+        Task {
+            let output = await executeAgentRun(kind: kind, command: command)
+            await MainActor.run {
+                logAgent("▶ \(command)")
+                logAgent("  ↳ \(output.prefix(300).replacingOccurrences(of: "\n", with: " "))")
+                agentLoop?.collectedOutputs.append("Output [RUN: \(command)]:\n\(output)")
+                resumeAgentLoopIfReady()
+            }
+        }
+    }
+
+    /// Lanjutkan loop kalau tidak ada lagi kartu yang menunggu.
+    private func resumeAgentLoopIfReady() {
+        guard pendingRuns.isEmpty, let loop = agentLoop else { return }
+        agentLoop = nil
+        let followUp = loop.collectedOutputs.joined(separator: "\n\n")
+            + "\n\nLanjutkan jawabanmu dengan output di atas. Kalau perlu membaca file lain pakai [READ: path], kalau perlu menjalankan perintah pakai [RUN: perintah]."
+        var msgs = loop.apiMessages
+        msgs.append(.init(role: "user", content: followUp))
+        Task {
+            let next: String
+            do {
+                next = try await NineRouterService.chat(settings: aiSettings, model: aiSettings.model, messages: msgs)
+            } catch {
+                await MainActor.run { errorText = "Agent Mode gagal lanjut: \(error.localizedDescription)" }
+                return
+            }
+            await MainActor.run { messages.append(ChatEntry(role: "assistant", text: next)) }
+            await runAgentLoop(reply: next, apiMessages: msgs, roundsUsed: loop.roundsUsed,
+                               targetTabID: loop.targetTabID, targetTabContent: loop.targetTabContent,
+                               targetTabURL: loop.targetTabURL, targetTabName: loop.targetTabName)
+        }
+    }
+
+    /// Jalankan satu [RUN:] yang sudah diizinkan (v1.9). Return output
+    /// gabungan sebagai teks. Timeout ikut runner yang ada (Remote 60
+    /// detik, Python 30 detik di LocalPythonRunner; JS lokal tidak
+    /// punya timeout — batasan JavaScriptCore yang sudah didokumentasi
+    /// sejak v1.2).
+    private func executeAgentRun(kind: AgentMode.RunKind, command: String) async -> String {
+        switch kind {
+        case .readOnly:
+            return AgentMode.executeReadOnly(command, rootURL: fileStore.rootURL)
+        case .python(let code):
+            LocalPythonRunner.shared.ensureLoaded()
+            return await withCheckedContinuation { cont in
+                LocalPythonRunner.shared.run(code: code) { lines in
+                    let text = lines.map { $0.text }.joined(separator: "\n")
+                    cont.resume(returning: text.isEmpty ? "(tidak ada output)" : text)
+                }
+            }
+        case .js(let code):
+            let lines = await Task.detached(priority: .userInitiated) {
+                LocalJSRunner.run(code)
+            }.value
+            let text = lines.map { $0.text }.joined(separator: "\n")
+            return text.isEmpty ? "(tidak ada output)" : text
+        case .remote(let cmd):
+            do {
+                let result = try await RemoteRunner.runCommand(settings: TerminalSettings.shared, command: cmd)
+                var out = ""
+                if !result.stdout.isEmpty { out += result.stdout }
+                if !result.stderr.isEmpty { out += (out.isEmpty ? "" : "\n") + result.stderr }
+                out += "\n(exit code \(result.exitCode))"
+                return out
+            } catch {
+                return "Error: \(error.localizedDescription)"
+            }
+        }
+    }
+
     // MARK: - v1.0 D13: @-mention file
 
     /// Flatten fileStore.rootItems secara rekursif jadi daftar file teks
@@ -874,12 +1210,22 @@ struct AIAgentPanel: View {
             // BOLEH sebelum blok. Tanpa format ini CodePad tidak bisa
             // menghitung diff merah/hijau yang benar. Penjelasan biasa
             // (tanpa ubah file) tetap dijawab normal dengan Markdown.
-            .init(role: "system", content: "Kamu adalah AI coding assistant di CodePad (VS Code clone iPad). Jawab ringkas, dalam Bahasa Indonesia. ATURAN PERUBAHAN FILE: kalau user minta mengubah, memperbaiki, atau membuat ulang isi file aktif, kembalikan SELURUH isi file baru dalam SATU blok kode ``` saja — satu blok, lengkap dari baris pertama sampai terakhir, tanpa penjelasan di dalam blok. Ringkasan singkat BOLEH ditulis sebelum blok itu. Jangan pecah jadi beberapa blok dan jangan hanya kirim potongan yang berubah. Kalau user cuma minta penjelasan atau bertanya tanpa mengubah file, jawab biasa dengan Markdown." + (aiSettings.autoApply ? " MODE AUTO-APPLY AKTIF: kalau mengubah file, kirim HANYA satu blok kode berisi isi file baru lengkap — tanpa penjelasan di luar blok, supaya perubahan bisa diterapkan otomatis." : ""))
+            .init(role: "system", content: "Kamu adalah AI coding assistant di CodePad (VS Code clone iPad). Jawab ringkas, dalam Bahasa Indonesia. ATURAN PERUBAHAN FILE: kalau user minta mengubah, memperbaiki, atau membuat ulang isi file aktif, kembalikan SELURUH isi file baru dalam SATU blok kode ``` saja — satu blok, lengkap dari baris pertama sampai terakhir, tanpa penjelasan di dalam blok. Ringkasan singkat BOLEH ditulis sebelum blok itu. Jangan pecah jadi beberapa blok dan jangan hanya kirim potongan yang berubah. Kalau user cuma minta penjelasan atau bertanya tanpa mengubah file, jawab biasa dengan Markdown." + (aiSettings.autoApply ? " MODE AUTO-APPLY AKTIF: kalau mengubah file, kirim HANYA satu blok kode berisi isi file baru lengkap — tanpa penjelasan di luar blok, supaya perubahan bisa diterapkan otomatis." : "") + (aiSettings.agentMode ? " AGENT MODE AKTIF: kamu bisa membaca file project dan menjalankan perintah. Struktur folder project dikirim sebagai konteks. Pakai [READ: path/relatif/file] untuk membaca file (maks 5 file per jawaban, path relatif dari root project, satu per baris). Pakai [RUN: perintah] untuk menjalankan perintah: perintah baca saja (ls, pwd, cat, cd) langsung jalan; [RUN: python3 ...] jalan sebagai Python di iPad; kode JavaScript (console.log, let, const) jalan sebagai JS di iPad; perintah lain jalan di Remote Runner VPS kalau ada. JANGAN PERNAH meminta perintah rm, format, curl, wget, atau penghapusan file — perintah itu ditolak otomatis. Perintah yang mengubah file harus lewat blok kode (aturan perubahan file di atas), bukan lewat [RUN:]." : ""))
         ]
         // v0.3.1: tab gambar tidak punya konten teks — jangan kirim konteks kosong.
         if aiSettings.includeActiveFile, let tab = fileStore.activeTab, !tab.isImage {
             apiMessages.append(.init(role: "user", content:
                 "Konteks file aktif (\(tab.file.name), bahasa \(tab.language)):\n```\(tab.language)\n\(tab.content)\n```"))
+        }
+        // v1.9 — Agent Mode: struktur folder project sebagai konteks
+        // (maks 200 entri). Tanpa ini AI tidak tahu file apa saja yang
+        // ada di project dan tidak bisa memakai [READ:] dengan benar.
+        if aiSettings.agentMode {
+            let tree = AgentMode.projectTree(rootItems: fileStore.rootItems)
+            if !tree.isEmpty {
+                apiMessages.append(.init(role: "user", content:
+                    "Struktur folder project (\(fileStore.rootName)):\n\(tree)"))
+            }
         }
         // v1.0 D13 — satu user message konteks per file lampiran yang
         // berhasil dibaca (file yang gagal dibaca dilewati diam-diam).
@@ -913,14 +1259,13 @@ struct AIAgentPanel: View {
                 }
                 await MainActor.run { isLoading = false }
                 // v1.7 — streaming selesai: coba auto-apply (kalau ON).
+                // v1.9 — Agent Mode ON: jalankan loop [READ:]/[RUN:].
                 let streamedReply = await MainActor.run {
                     messages.first(where: { $0.id == placeholderID })?.text ?? ""
                 }
-                await MainActor.run {
-                    maybeAutoApply(reply: streamedReply, tabID: targetTabID,
-                                   oldContent: targetTabContent, url: targetTabURL,
-                                   fileName: targetTabName)
-                }
+                finishReply(reply: streamedReply, apiMessages: apiMessages,
+                            targetTabID: targetTabID, targetTabContent: targetTabContent,
+                            targetTabURL: targetTabURL, targetTabName: targetTabName)
             } catch {
                 // Barrier: MainActor.run di sini baru jalan setelah semua
                 // update delta yang sudah di-enqueue selesai, jadi teks
@@ -950,11 +1295,10 @@ struct AIAgentPanel: View {
                             isLoading = false
                         }
                         // v1.7 — fallback non-streaming selesai: coba auto-apply.
-                        await MainActor.run {
-                            maybeAutoApply(reply: reply, tabID: targetTabID,
-                                           oldContent: targetTabContent, url: targetTabURL,
-                                           fileName: targetTabName)
-                        }
+                        // v1.9 — Agent Mode ON: jalankan loop [READ:]/[RUN:].
+                        finishReply(reply: reply, apiMessages: apiMessages,
+                                    targetTabID: targetTabID, targetTabContent: targetTabContent,
+                                    targetTabURL: targetTabURL, targetTabName: targetTabName)
                     } catch {
                         await MainActor.run {
                             errorText = error.localizedDescription
